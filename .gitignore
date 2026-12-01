@@ -30,14 +30,16 @@ blob-report/
 test-results/
 load/results/
 
-# ── Local command logs and scratch output (may contain one-time local credentials) ──
+# ── Local command logs, reports and scratch output (may contain one-time local credentials) ──
+# Convention: everything goes to logs/ (scripts/run-logged.mjs writes there by default).
+/logs/
+# Safety net for stray output written elsewhere (e.g. npm's own debug logs, older tools)
 *.log
 .lint.json
 .audit*
 # Local secret-scan reports (list local files such as .env; never commit)
 .gitleaks-*.json
 results.sarif
-npm-debug.log*
 
 # ── OS / editor ──
 .DS_Store
