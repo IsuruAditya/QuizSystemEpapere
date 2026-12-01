@@ -29,7 +29,7 @@ const config = [
     rules: { "no-restricted-imports": ["error", { paths: [{ name: "@/server/db", message: "Call a service in src/server/<module> instead of querying from a page or route." }] }] },
   },
   // load/** runs in the k6 runtime (not Node/browser); it is reviewed separately.
-  { ignores: ["load/**", ".next/**", "node_modules/**", "src/generated/**", ".local-pg/**", "playwright-report/**", "test-results/**", "next-env.d.ts"] },
+  { ignores: ["load/**", ".next/**", "node_modules/**", "src/generated/**", ".local-pg/**", "playwright-report/**", "test-results/**", "logs/**", "next-env.d.ts"] },
 ];
 
 export default config;
