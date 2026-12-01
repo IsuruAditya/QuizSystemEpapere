@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { BulkRegistration, StudentForm } from "@/components/admin/student-forms";
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Pager, Select, Table } from "@/components/ui";
+import { StudentsTable } from "@/components/admin/students-table";
+import { Button, Card, EmptyState, Input, PageHeader, Pager, Select } from "@/components/ui";
 import { listStudents } from "@/server/users/students";
 import { examFormOptions } from "@/server/catalog/form-options";
 
@@ -10,7 +10,9 @@ export default async function Students({ searchParams }: { searchParams: Promise
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const status = sp.status === "enabled" || sp.status === "disabled" ? sp.status : undefined;
-  const [r, o] = await Promise.all([listStudents({ search: sp.q?.slice(0, 60) || undefined, gradeId: sp.gradeId || undefined, status, page, pageSize: 50 }), examFormOptions()]);
+  const q = sp.q?.trim().slice(0, 60) || undefined;
+  const gradeId = sp.gradeId && /^[0-9a-f-]{36}$/i.test(sp.gradeId) ? sp.gradeId : undefined;
+  const [r, o] = await Promise.all([listStudents({ search: q, gradeId, status, page, pageSize: 50 }), examFormOptions()]);
   const pages = Math.max(1, Math.ceil(r.total / 50));
   return (
     <>
@@ -37,28 +39,22 @@ export default async function Students({ searchParams }: { searchParams: Promise
           {r.items.length === 0 ? (
             <EmptyState>No students found. Create one or upload a registration CSV.</EmptyState>
           ) : (
-            <Table caption="Students" columns={["EP ID", "Name", "Grade", "WhatsApp", "Status"]}>
-              <tbody>
-                {r.items.map((s) => (
-                  <tr key={s.userId}>
-                    <td>
-                      <Link className="font-mono font-semibold text-brand underline-offset-4 hover:underline" href={`/admin/students/${s.userId}`}>
-                        {s.epId}
-                      </Link>
-                    </td>
-                    <td>
-                      {s.fullName} <span className="text-xs text-muted">({s.displayName})</span>
-                    </td>
-                    <td>{s.grade.level}</td>
-                    <td className="font-mono text-xs">{s.whatsappE164 ?? "—"}</td>
-                    <td>
-                      {s.pseudonymisedAt ? <Badge kind="muted">Removed</Badge> : s.user.disabled ? <Badge kind="danger">Disabled</Badge> : <Badge kind="ok">Enabled</Badge>}
-                      {s.user.mustChangePassword && !s.user.disabled && <span className="ml-1 text-xs text-muted">temp password</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+            <StudentsTable
+              total={r.total}
+              filter={{ ...(q ? { q } : {}), ...(gradeId ? { gradeId } : {}), ...(status ? { status } : {}) }}
+              grades={o.grades.map((g) => ({ id: g.id, label: g.label }))}
+              rows={r.items.map((s) => ({
+                userId: s.userId,
+                epId: s.epId,
+                fullName: s.fullName,
+                displayName: s.displayName,
+                gradeLevel: s.grade.level,
+                whatsapp: s.whatsappE164,
+                disabled: s.user.disabled,
+                removed: Boolean(s.pseudonymisedAt),
+                mustChangePassword: s.user.mustChangePassword,
+              }))}
+            />
           )}
           <Pager page={page} pages={pages} hrefFor={(p) => `/admin/students?${new URLSearchParams({ ...(sp.q ? { q: sp.q } : {}), ...(sp.gradeId ? { gradeId: sp.gradeId } : {}), ...(status ? { status } : {}), page: String(p) })}`} label={`Page ${page} of ${pages} · ${r.total} students`} />
         </section>

@@ -1,6 +1,5 @@
 import { unzipSync } from "fflate";
-import { mediaApi } from "./api/admin";
-import { toApiError } from "./api-client";
+import { uploadImageFiles, type UploadedImages } from "./media-upload";
 
 /**
  * Images ZIP for CSV imports (ADR-011), handled in the admin's browser:
@@ -12,7 +11,6 @@ import { toApiError } from "./api-client";
 
 export const ZIP_LIMITS = { zipBytes: 100 * 1024 * 1024, images: 300, totalBytes: 200 * 1024 * 1024 } as const;
 const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" };
-const UPLOAD_CONCURRENCY = 3;
 
 /** Problem with the ZIP itself (shown to the admin as is). */
 export class ZipImagesError extends Error {}
@@ -82,33 +80,13 @@ export async function extractZipImages(file: File, maxImageBytes: number): Promi
   return { images, ignored, tooLarge };
 }
 
-export interface UploadedImages {
-  /** File name → media ID, sent with the CSV. */
-  uploaded: Record<string, string>;
-  failed: { name: string; reason: string }[];
-}
+export type { UploadedImages } from "./media-upload";
 
-/** Uploads the images (3 at a time) as private question images; failures are collected, not thrown. */
-export async function uploadZipImages(images: readonly ZipImage[], onProgress: (done: number, total: number) => void): Promise<UploadedImages> {
-  const uploaded: Record<string, string> = {};
-  const failed: UploadedImages["failed"] = [];
-  const queue = [...images];
-  let done = 0;
-  onProgress(0, images.length);
-  const worker = async () => {
-    for (let img = queue.shift(); img; img = queue.shift()) {
-      const fd = new FormData();
-      fd.set("kind", "QUESTION_IMAGE");
-      fd.set("altText", "");
-      fd.set("file", new File([img.bytes as Uint8Array<ArrayBuffer>], img.name, { type: img.type }));
-      try {
-        uploaded[img.name] = (await mediaApi.upload(fd)).id;
-      } catch (e) {
-        failed.push({ name: img.name, reason: toApiError(e).problem?.title ?? "upload failed" });
-      }
-      onProgress(++done, images.length);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, images.length) }, worker));
-  return { uploaded, failed };
+/** Uploads the ZIP's images as private question images (shared uploader; failures collected). */
+export function uploadZipImages(images: readonly ZipImage[], onProgress: (done: number, total: number) => void): Promise<UploadedImages> {
+  return uploadImageFiles(
+    images.map((img) => ({ name: img.name, blob: new File([img.bytes as Uint8Array<ArrayBuffer>], img.name, { type: img.type }) })),
+    { kind: "QUESTION_IMAGE" },
+    onProgress,
+  );
 }

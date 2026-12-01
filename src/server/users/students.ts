@@ -1,14 +1,15 @@
 import "server-only";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 import { db, tx } from "../db";
 import { AppError } from "../http/app-error";
-import { audit } from "../platform/audit";
+import { audit, auditMany } from "../platform/audit";
 import type { Actor } from "../auth/actor";
 import { generateTemporaryPassword, hashPassword, verifyUserPassword } from "../auth/passwords";
 import { insertCredentialUser } from "./accounts";
-import { studentCommand, studentInput, studentUpdate, type StudentCommand, type StudentInput } from "./schemas";
-export { studentCommand, studentInput, studentUpdate, type StudentCommand, type StudentInput };
+import { studentBulkBody, studentCommand, studentInput, studentUpdate, type StudentBulkBody, type StudentCommand, type StudentFilter, type StudentInput } from "./schemas";
+export { studentBulkBody, studentCommand, studentInput, studentUpdate, type StudentBulkBody, type StudentCommand, type StudentInput };
 
 
 export async function createStudent(actor: Actor, s: StudentInput, requestId: string): Promise<{ userId: string; epId: string; temporaryPassword: string }> {
@@ -96,14 +97,17 @@ export async function getStudentDetail(userId: string) {
   return { profile, attempts, events };
 }
 
-export async function listStudents(opts: { search?: string; gradeId?: string; status?: "enabled" | "disabled"; page: number; pageSize: number }) {
-  const where = {
-    ...(opts.gradeId ? { gradeId: opts.gradeId } : {}),
-    ...(opts.status ? { user: { disabled: opts.status === "disabled" } } : {}),
-    ...(opts.search
-      ? { OR: [{ epId: { contains: opts.search.toUpperCase() } }, { fullName: { contains: opts.search, mode: "insensitive" as const } }, { displayName: { contains: opts.search, mode: "insensitive" as const } }] }
-      : {}),
+/** One definition of the students filter, used by the list and by "apply to all matching" bulk actions. */
+function studentWhere(f: StudentFilter): Prisma.StudentProfileWhereInput {
+  return {
+    ...(f.gradeId ? { gradeId: f.gradeId } : {}),
+    ...(f.status ? { user: { disabled: f.status === "disabled" } } : {}),
+    ...(f.q ? { OR: [{ epId: { contains: f.q.toUpperCase() } }, { fullName: { contains: f.q, mode: "insensitive" } }, { displayName: { contains: f.q, mode: "insensitive" } }] } : {}),
   };
+}
+
+export async function listStudents(opts: { search?: string; gradeId?: string; status?: "enabled" | "disabled"; page: number; pageSize: number }) {
+  const where = studentWhere({ q: opts.search, gradeId: opts.gradeId, status: opts.status });
   const [total, rows] = await Promise.all([
     db.studentProfile.count({ where }),
     db.studentProfile.findMany({
@@ -213,4 +217,101 @@ export async function bulkRegister(actor: Actor, bytes: Uint8Array, commit: bool
     { timeoutMs: 60_000 },
   );
   return { committed: true, errorCount: 0, results, credentials };
+}
+
+/* ───────────── bulk account actions ───────────── */
+
+/** Upper bound for one bulk action (also when applied to "all students matching the filter"). */
+export const MAX_BULK_STUDENTS = 2000;
+
+export interface BulkStudentResult {
+  action: StudentBulkBody["command"]["action"];
+  affected: number;
+  skipped: { epId: string; reason: string }[];
+  /** Only for reset-password: one-time passwords, shown once and never stored in plain text. */
+  credentials: { epId: string; temporaryPassword: string }[];
+}
+
+/**
+ * Disable, enable, move to a grade, promote to the next grade, or reset passwords for many students.
+ * Removed (pseudonymised) students are always skipped. Every affected student gets an audit event,
+ * so their own history page stays complete. Writes use bulk statements (a few round trips in total).
+ */
+export async function bulkStudentCommand(actor: Actor, body: StudentBulkBody, requestId: string): Promise<BulkStudentResult> {
+  const cmd = body.command;
+  if (cmd.action === "reset-password" && !(await verifyUserPassword(actor.userId, cmd.adminPassword)))
+    throw new AppError("ACCESS_DENIED", "Your password is incorrect.", { errors: [{ path: "adminPassword", message: "Incorrect password." }] });
+
+  const where: Prisma.StudentProfileWhereInput = "ids" in body.target ? { userId: { in: body.target.ids } } : studentWhere(body.target.filter);
+  const rows = await db.studentProfile.findMany({
+    where,
+    orderBy: { epId: "asc" },
+    take: MAX_BULK_STUDENTS + 1,
+    select: { userId: true, epId: true, pseudonymisedAt: true, grade: { select: { level: true } } },
+  });
+  if (rows.length > MAX_BULK_STUDENTS) throw new AppError("VALIDATION_ERROR", `More than ${MAX_BULK_STUDENTS} students match. Narrow the filter (for example by grade) and repeat.`);
+  const skipped: BulkStudentResult["skipped"] = rows.filter((r) => r.pseudonymisedAt).map((r) => ({ epId: r.epId, reason: "removed student" }));
+  let targets = rows.filter((r) => !r.pseudonymisedAt);
+  const done = (affected: number, credentials: BulkStudentResult["credentials"] = []): BulkStudentResult => ({ action: cmd.action, affected, skipped, credentials });
+  const events = (action: string, detail?: (r: (typeof targets)[number]) => Record<string, unknown>) =>
+    targets.map((r) => ({ actorId: actor.userId, action, targetType: "user", targetId: r.userId, ...(detail ? { detail: detail(r) as Prisma.InputJsonValue } : {}), requestId }));
+
+  switch (cmd.action) {
+    case "disable":
+    case "enable": {
+      const disabled = cmd.action === "disable";
+      if (!targets.length) return done(0);
+      const ids = targets.map((r) => r.userId);
+      await tx(async (t) => {
+        await t.user.updateMany({ where: { id: { in: ids }, role: "STUDENT" }, data: { disabled } });
+        if (disabled) await t.session.deleteMany({ where: { userId: { in: ids } } });
+        await auditMany(events(disabled ? "student.disabled" : "student.enabled", () => ({ bulk: true })), t);
+      });
+      return done(ids.length);
+    }
+    case "set-grade":
+    case "promote": {
+      const grades = await db.grade.findMany({ select: { id: true, level: true } });
+      const byLevel = new Map(grades.map((g) => [g.level, g.id]));
+      const fixed = cmd.action === "set-grade" ? grades.find((g) => g.id === cmd.gradeId) : undefined;
+      if (cmd.action === "set-grade" && !fixed) throw new AppError("VALIDATION_ERROR", "Unknown grade.", { errors: [{ path: "gradeId", message: "Choose a grade." }] });
+      const toLevel = (r: (typeof targets)[number]) => (fixed ? fixed.level : r.grade.level + 1);
+      for (const r of targets) {
+        if (!byLevel.has(toLevel(r))) skipped.push({ epId: r.epId, reason: `grade ${toLevel(r)} does not exist (already in the highest grade?)` });
+        else if (toLevel(r) === r.grade.level) skipped.push({ epId: r.epId, reason: `already in grade ${r.grade.level}` });
+      }
+      targets = targets.filter((r) => byLevel.has(toLevel(r)) && toLevel(r) !== r.grade.level);
+      if (!targets.length) return done(0);
+      const groups = new Map<number, string[]>();
+      for (const r of targets) groups.set(toLevel(r), [...(groups.get(toLevel(r)) ?? []), r.userId]);
+      await tx(async (t) => {
+        for (const [level, ids] of groups) await t.studentProfile.updateMany({ where: { userId: { in: ids } }, data: { gradeId: byLevel.get(level)! } });
+        await auditMany(events("student.updated", (r) => ({ gradeChanged: true, fromGrade: r.grade.level, toGrade: toLevel(r), bulk: true })), t);
+      });
+      return done(targets.length);
+    }
+    case "reset-password": {
+      if (!targets.length) return done(0);
+      // Hash outside the transaction (scrypt is deliberately slow), 8 at a time.
+      const prepared: { userId: string; epId: string; pw: string; hash: string }[] = [];
+      for (let i = 0; i < targets.length; i += 8) {
+        prepared.push(
+          ...(await Promise.all(targets.slice(i, i + 8).map(async (r) => { const pw = generateTemporaryPassword(); return { userId: r.userId, epId: r.epId, pw, hash: await hashPassword(pw) }; }))),
+        );
+      }
+      const ids = prepared.map((p) => p.userId);
+      await tx(
+        async (t) => {
+          await t.$executeRaw`UPDATE account a SET password = v.hash, updated_at = now()
+            FROM (VALUES ${Prisma.join(prepared.map((p) => Prisma.sql`(${p.userId}, ${p.hash})`))}) AS v(user_id, hash)
+            WHERE a.user_id = v.user_id AND a.provider_id = 'credential'`;
+          await t.user.updateMany({ where: { id: { in: ids } }, data: { mustChangePassword: true } });
+          await t.session.deleteMany({ where: { userId: { in: ids } } });
+          await auditMany(events("student.password_reset", () => ({ bulk: true })), t);
+        },
+        { timeoutMs: 60_000 },
+      );
+      return done(prepared.length, prepared.map((p) => ({ epId: p.epId, temporaryPassword: p.pw })));
+    }
+  }
 }

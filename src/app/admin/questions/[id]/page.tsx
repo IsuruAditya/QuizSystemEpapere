@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
+import { ArchiveQuestionButton } from "@/components/admin/question-bank";
 import { QuestionForm } from "@/components/admin/question-form";
-import { PageHeader } from "@/components/ui";
+import { Alert, PageHeader } from "@/components/ui";
 import { getQuestionForEdit } from "@/server/authoring/questions";
 import { safeReturnTo } from "@/lib/return-to";
 import { requireUuid } from "@/server/http/page";
@@ -13,7 +14,16 @@ export default async function EditQuestion({ params, searchParams }: { params: P
   const back = returnTo ? safeReturnTo(returnTo) : null;
   return (
     <>
-      <PageHeader title={`Edit question${q.externalId ? ` ${q.externalId}` : ""}`} subtitle={`Current version v${q.versionNo}. Saving creates v${q.versionNo + 1}; draft exams using this question switch to it, published exams do not change.`} />
+      <PageHeader
+        title={`Edit question${q.externalId ? ` ${q.externalId}` : ""}`}
+        subtitle={`Current version v${q.versionNo}. Saving creates v${q.versionNo + 1}; draft exams using this question switch to it, published exams do not change.`}
+        actions={<ArchiveQuestionButton questionId={id} archived={q.archived} />}
+      />
+      {q.archived && (
+        <Alert kind="warn" className="mb-4">
+          This question is archived: it is hidden from the question bank and from “Add from question bank”. Restore it to use it in new exams.
+        </Alert>
+      )}
       <QuestionForm
         questionId={id}
         externalId={q.externalId}

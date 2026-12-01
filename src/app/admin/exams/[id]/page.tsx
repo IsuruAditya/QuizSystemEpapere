@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExamCommandButton } from "@/components/admin/action-button";
+import { DeleteDraftExamButton, ExamCommandButton } from "@/components/admin/action-button";
 import { DraftQuestions } from "@/components/admin/draft-questions";
 import { ExamForm } from "@/components/admin/exam-form";
 import { Alert, Badge, ButtonLink, Card, PageHeader } from "@/components/ui";
@@ -29,6 +29,7 @@ export default async function ExamDetail({ params }: { params: Promise<{ id: str
             <ExamCommandButton examId={id} command="duplicate" label="Duplicate" confirm="Create a new draft exam (with its own leaderboard) using this exam's settings and questions?" />
             {e.status === "PUBLISHED" && e.attemptCount === 0 && <ExamCommandButton examId={id} command="unpublish" label="Unpublish" confirm="Return this exam to draft? Students will no longer see it." />}
             {e.status === "PUBLISHED" && <ExamCommandButton examId={id} command="archive" label="Archive" variant="danger" confirm="Archive this exam? It disappears from student dashboards; results are kept." />}
+            {e.canDelete && <DeleteDraftExamButton examId={id} title={e.title} questionCount={e.draftItems.length} />}
           </>
         }
       />

@@ -1,17 +1,19 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "../env";
 
 /**
  * Media storage boundary, selected by MEDIA_STORE: local disk (dev/test with a local database),
  * Cloudinary or Vercel Blob (cloud). Contract: put(key, bytes, type) persists durably; get(key)
- * returns bytes, or null when the object does not exist (transient failures throw). Objects are
+ * returns bytes, or null when the object does not exist (transient failures throw); delete(key) removes
+ * the object and succeeds when it is already gone (safe to retry). Objects are
  * never publicly readable; delivery is always through /api/v1/media/{id}, which authorises first.
  */
 export interface MediaStore {
   put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
   get(key: string): Promise<Uint8Array | null>;
+  delete(key: string): Promise<void>;
 }
 
 class LocalStore implements MediaStore {
@@ -32,6 +34,9 @@ class LocalStore implements MediaStore {
       return null;
     }
   }
+  async delete(key: string) {
+    await rm(this.file(key), { force: true });
+  }
 }
 
 class VercelBlobStore implements MediaStore {
@@ -44,6 +49,10 @@ class VercelBlobStore implements MediaStore {
     const r = await get(key, { access: "private" });
     if (!r || r.statusCode !== 200) return null;
     return new Uint8Array(await new Response(r.stream).arrayBuffer());
+  }
+  async delete(key: string) {
+    const { del } = await import("@vercel/blob");
+    await del(key); // no error when the blob does not exist
   }
 }
 
@@ -77,6 +86,12 @@ class CloudinaryStore implements MediaStore {
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`cloudinary read failed: HTTP ${r.status}`);
     return new Uint8Array(await r.arrayBuffer());
+  }
+  async delete(key: string) {
+    const { publicId } = cloudinaryRef(key);
+    const c = await this.sdk();
+    const r = (await c.uploader.destroy(publicId, { resource_type: "image", type: "authenticated", invalidate: true })) as { result?: string };
+    if (r.result !== "ok" && r.result !== "not found") throw new Error(`cloudinary delete failed: ${r.result ?? "unknown"}`);
   }
 }
 

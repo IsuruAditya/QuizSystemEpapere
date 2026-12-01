@@ -211,6 +211,25 @@ export async function archiveExam(actor: Actor, examId: string, requestId: strin
   });
 }
 
+/**
+ * Delete a draft that was never published and has no attempts (a mistake or an abandoned paper).
+ * Published history is never deleted: once an exam has a version, archive it instead. Draft items
+ * cascade; the exam's import jobs go with it; its bank questions stay in the question bank.
+ */
+export async function deleteDraftExam(actor: Actor, examId: string, requestId: string) {
+  await tx(async (t) => {
+    const e = (await t.$queryRaw<{ status: string; title: string }[]>`SELECT status::text AS status, title FROM exam WHERE id = ${examId}::uuid FOR UPDATE`)[0];
+    if (!e) throw new AppError("NOT_FOUND", "Exam not found.");
+    if (e.status !== "DRAFT") throw new AppError("CONFLICT", "Only draft exams can be deleted. Archive a published exam instead.");
+    const [attempts, versions] = await Promise.all([t.attempt.count({ where: { examId } }), t.examVersion.count({ where: { examId } })]);
+    if (attempts > 0) throw new AppError("CONFLICT", "Students have attempts on this exam, so it cannot be deleted.");
+    if (versions > 0) throw new AppError("CONFLICT", "This exam was published before. Its history is kept: publish it again and archive it instead.");
+    await t.importJob.deleteMany({ where: { targetExamId: examId } });
+    await t.exam.delete({ where: { id: examId } });
+    await audit({ actorId: actor.userId, action: "exam.deleted", targetType: "exam", targetId: examId, detail: { title: e.title }, requestId }, t);
+  });
+}
+
 export type ExamCommand = "publish" | "unpublish" | "archive" | "duplicate";
 
 /** Dispatch one lifecycle command; returns a small typed result for the API. */

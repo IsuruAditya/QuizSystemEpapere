@@ -2,17 +2,23 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { db, tx, type Tx } from "../db";
 import { AppError } from "../http/app-error";
-import { audit } from "../platform/audit";
+import { audit, auditMany } from "../platform/audit";
 import type { Actor } from "../auth/actor";
 import { checkQuestionContent, questionInputSchema, type MediaFact, type QuestionInput } from "./question-validation";
 
 export { questionInputSchema };
 
+/**
+ * Facts about the referenced images. FOR SHARE: question references have no foreign key, so a share
+ * lock (held until the caller's transaction ends) stops deleteMedia from removing an image while a
+ * question that uses it is being saved; deleteMedia's FOR UPDATE waits for this transaction.
+ */
 export async function mediaFacts(t: Tx, ids: Iterable<string>): Promise<Map<string, MediaFact>> {
   const list = [...new Set(ids)];
   if (!list.length) return new Map();
-  const rows = await t.media.findMany({ where: { id: { in: list } }, select: { id: true, kind: true, altText: true } });
-  return new Map(rows.map((r) => [r.id, { kind: r.kind, altText: r.altText }]));
+  const rows = await t.$queryRaw<{ id: string; kind: MediaFact["kind"]; alt_text: string | null }[]>`
+    SELECT id::text AS id, kind::text AS kind, alt_text FROM media WHERE id = ANY(${list}::uuid[]) FOR SHARE`;
+  return new Map(rows.map((r) => [r.id, { kind: r.kind, altText: r.alt_text }]));
 }
 
 export function mediaIdsOf(q: QuestionInput): string[] {
@@ -138,11 +144,13 @@ export interface QuestionListItem {
   marks: number;
   topic: string | null;
   usedInPublished: number;
+  archived: boolean;
 }
 
-export async function listQuestions(opts: { search?: string; page: number; pageSize: number }): Promise<{ total: number; items: QuestionListItem[] }> {
+/** Bank list. Archived questions are hidden unless `archived: true` (the "Archived" view). */
+export async function listQuestions(opts: { search?: string; archived?: boolean; page: number; pageSize: number }): Promise<{ total: number; items: QuestionListItem[] }> {
   const where = {
-    archived: false,
+    archived: opts.archived ?? false,
     ...(opts.search
       ? { OR: [{ externalId: { contains: opts.search, mode: "insensitive" as const } }, { versions: { some: { stem: { contains: opts.search, mode: "insensitive" as const } } } }] }
       : {}),
@@ -157,6 +165,7 @@ export async function listQuestions(opts: { search?: string; page: number; pageS
       select: {
         id: true,
         externalId: true,
+        archived: true,
         versions: { orderBy: { versionNo: "desc" }, take: 1, select: { id: true, versionNo: true, stem: true, marks: true, topic: true, _count: { select: { examSlots: true } } } },
       },
     }),
@@ -165,7 +174,7 @@ export async function listQuestions(opts: { search?: string; page: number; pageS
     total,
     items: rows.flatMap((r) => {
       const v = r.versions[0];
-      return v ? [{ id: r.id, externalId: r.externalId, versionId: v.id, versionNo: v.versionNo, stem: v.stem, marks: v.marks, topic: v.topic, usedInPublished: v._count.examSlots }] : [];
+      return v ? [{ id: r.id, externalId: r.externalId, versionId: v.id, versionNo: v.versionNo, stem: v.stem, marks: v.marks, topic: v.topic, usedInPublished: v._count.examSlots, archived: r.archived }] : [];
     }),
   };
 }
@@ -184,7 +193,7 @@ export async function getQuestionForEdit(questionId: string) {
       marks: true,
       topic: true,
       difficulty: true,
-      question: { select: { externalId: true } },
+      question: { select: { externalId: true, archived: true } },
       options: { orderBy: { position: "asc" }, select: { text: true, mediaId: true, isCorrect: true } },
     },
   });
@@ -199,5 +208,19 @@ export async function getQuestionForEdit(questionId: string) {
     topic: v.topic,
     difficulty: v.difficulty,
   };
-  return { questionId, versionId: v.id, versionNo: v.versionNo, externalId: v.question.externalId, input };
+  return { questionId, versionId: v.id, versionNo: v.versionNo, externalId: v.question.externalId, archived: v.question.archived, input };
+}
+
+/**
+ * Archive (hide from the bank and add-from-bank) or restore questions. Nothing is deleted: published
+ * exams keep their frozen question versions, and draft exams that already contain the question keep it.
+ */
+export async function setQuestionsArchived(actor: Actor, ids: readonly string[], archived: boolean, requestId: string): Promise<{ changed: number }> {
+  return tx(async (t) => {
+    const targets = await t.question.findMany({ where: { id: { in: [...new Set(ids)] }, archived: !archived }, select: { id: true } });
+    if (!targets.length) return { changed: 0 };
+    await t.question.updateMany({ where: { id: { in: targets.map((q) => q.id) } }, data: { archived } });
+    await auditMany(targets.map((q) => ({ actorId: actor.userId, action: archived ? "question.archived" : "question.restored", targetType: "question", targetId: q.id, requestId })), t);
+    return { changed: targets.length };
+  });
 }

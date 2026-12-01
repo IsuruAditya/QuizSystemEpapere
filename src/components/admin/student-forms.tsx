@@ -3,6 +3,7 @@ import { ClientForm } from "../ui/client-form";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { studentsApi, type BulkResult, type StudentBody } from "@/lib/api/admin";
+import { downloadCredentialsCsv } from "@/lib/credentials-csv";
 import { useMutation } from "@/lib/use-mutation";
 import { Alert, Button, Field, Input, Select, Table } from "../ui";
 
@@ -133,12 +134,7 @@ export function StudentActions({ userId, epId, disabled }: { userId: string; epI
 
 /** Credentials file is generated in the browser from the one-time response; nothing is stored. */
 function downloadCredentials(res: BulkResult) {
-  const csv = "\uFEFFep_id,temporary_password\r\n" + res.credentials.map((c) => `${c.epId},${c.temporaryPassword}`).join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-  a.download = "new-student-credentials.csv";
-  a.click();
-  URL.revokeObjectURL(a.href);
+  downloadCredentialsCsv("new-student-credentials.csv", ["ep_id", "temporary_password"], res.credentials.map((c) => [c.epId, c.temporaryPassword] as const));
 }
 
 export function BulkRegistration() {

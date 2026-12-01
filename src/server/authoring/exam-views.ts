@@ -23,7 +23,7 @@ export async function getExamForEditor(examId: string) {
     include: {
       draftItems: { orderBy: { position: "asc" }, include: { questionVersion: { select: { id: true, stem: true, marks: true, questionId: true, question: { select: { externalId: true } } } } } },
       currentVersion: { select: { versionNo: true, questionCount: true, totalMarks: true } },
-      _count: { select: { attempts: true } },
+      _count: { select: { attempts: true, versions: true } },
     },
   });
   if (!e) return null;
@@ -35,6 +35,8 @@ export async function getExamForEditor(examId: string) {
     status: e.status,
     mode: e.mode,
     attemptCount: e._count.attempts,
+    /** Deletable = a draft that was never published and has no attempts (see deleteDraftExam). */
+    canDelete: e.status === "DRAFT" && e._count.attempts === 0 && e._count.versions === 0,
     shareLink: `${env().APP_ORIGIN}/exams/${e.slug}`,
     version: e.currentVersion,
     issues,

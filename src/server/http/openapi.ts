@@ -6,7 +6,7 @@ import { examSettingsSchema } from "../authoring/exam-schema";
 import { questionInputSchema } from "../authoring/question-validation";
 import { editRowsBody } from "../imports/stored";
 import { correctionBody, voidBody } from "../results/schemas";
-import { studentCommand, studentInput, studentUpdate } from "../users/schemas";
+import { adminCommand, adminCreateBody, studentBulkBody, studentCommand, studentInput, studentUpdate } from "../users/schemas";
 
 /**
  * OpenAPI 3.1 document generated from the SAME Zod schemas the route handlers validate with.
@@ -16,7 +16,7 @@ import { studentCommand, studentInput, studentUpdate } from "../users/schemas";
  */
 type Auth = "public" | "student" | "admin" | "any" | "cron";
 interface Op {
-  method: "get" | "post" | "put" | "patch";
+  method: "get" | "post" | "put" | "patch" | "delete";
   path: string;
   summary: string;
   auth: Auth;
@@ -74,6 +74,7 @@ export const OPERATIONS: Op[] = [
   { method: "get", path: `/api/v1/media/${ID}`, summary: "Authorised media delivery", auth: "public", ok: { description: "Image", contentType: "image/*" }, errors: ["NOT_FOUND"] },
   { method: "post", path: "/api/v1/admin/exams", summary: "Create exam", auth: "admin", body: examSettingsSchema, errors: ["VALIDATION_ERROR"] },
   { method: "put", path: `/api/v1/admin/exams/${ID}`, summary: "Update exam settings", auth: "admin", body: examSettingsSchema, errors: ["NOT_FOUND", "CONFLICT", "VALIDATION_ERROR"] },
+  { method: "delete", path: `/api/v1/admin/exams/${ID}`, summary: "Delete a never-published draft without attempts (409 otherwise: archive instead)", auth: "admin", errors: ["NOT_FOUND", "CONFLICT"] },
   { method: "post", path: `/api/v1/admin/exams/${ID}/{action}`, summary: "Lifecycle command: publish | unpublish | archive | duplicate", auth: "admin", errors: ["NOT_FOUND", "CONFLICT", "VALIDATION_ERROR"] },
   { method: "get", path: `/api/v1/admin/exams/${ID}/{action}`, summary: "publish-issues: validation before publishing", auth: "admin", errors: ["NOT_FOUND"] },
   { method: "put", path: `/api/v1/admin/exams/${ID}/questions`, summary: "Set ordered draft questions", auth: "admin", body: c.draftQuestionsBody, errors: ["CONFLICT", "VALIDATION_ERROR"] },
@@ -83,16 +84,21 @@ export const OPERATIONS: Op[] = [
   { method: "get", path: "/api/v1/admin/questions", summary: "Search question bank", auth: "admin", query: c.questionSearchQuery, errors: [] },
   { method: "post", path: "/api/v1/admin/questions", summary: "Create question (optionally append to a draft exam)", auth: "admin", body: z.object({ externalId: z.string().nullish(), question: questionInputSchema, addToExamId: z.string().uuid().nullish() }), errors: ["VALIDATION_ERROR", "CONFLICT"] },
   { method: "put", path: `/api/v1/admin/questions/${ID}`, summary: "Edit question (creates a new version)", auth: "admin", body: z.object({ question: questionInputSchema }), errors: ["NOT_FOUND", "VALIDATION_ERROR"] },
+  { method: "post", path: "/api/v1/admin/questions/archive", summary: "Archive or restore bank questions (nothing is deleted)", auth: "admin", body: c.questionArchiveBody, errors: ["VALIDATION_ERROR"] },
   { method: "post", path: "/api/v1/admin/imports", summary: "Upload and stage a question CSV for a draft exam", auth: "admin", multipart: ["file", "examId"], errors: ["PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA", "CONFLICT", "RATE_LIMITED"] },
   { method: "get", path: `/api/v1/admin/imports/${ID}`, summary: "Staged import with validation report", auth: "admin", errors: ["NOT_FOUND"] },
   { method: "patch", path: `/api/v1/admin/imports/${ID}`, summary: "Edit staged rows and revalidate", auth: "admin", body: editRowsBody, errors: ["CONFLICT", "VALIDATION_ERROR"] },
   { method: "post", path: `/api/v1/admin/imports/${ID}`, summary: "Commit (idempotent) or discard", auth: "admin", body: c.importCommand, errors: ["CONFLICT", "VALIDATION_ERROR"] },
   { method: "post", path: "/api/v1/admin/media", summary: "Upload image (PNG/JPEG/WebP by magic bytes)", auth: "admin", multipart: ["file", "kind", "altText"], errors: ["PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA"] },
-  { method: "patch", path: "/api/v1/admin/media", summary: "Set alternative text", auth: "admin", body: c.mediaAltBody, errors: ["NOT_FOUND"] },
+  { method: "patch", path: "/api/v1/admin/media", summary: "Set alternative text", auth: "admin", body: c.mediaAltBody, errors: ["NOT_FOUND", "VALIDATION_ERROR"] },
+  { method: "post", path: "/api/v1/admin/media/delete", summary: "Delete unused images (images in use are skipped and reported)", auth: "admin", body: c.mediaDeleteBody, errors: ["VALIDATION_ERROR"] },
   { method: "post", path: "/api/v1/admin/students", summary: "Create student (returns one-time temporary password)", auth: "admin", body: studentInput, errors: ["CONFLICT", "VALIDATION_ERROR"] },
   { method: "put", path: `/api/v1/admin/students/${ID}`, summary: "Update student profile", auth: "admin", body: studentUpdate, errors: ["NOT_FOUND", "VALIDATION_ERROR"] },
   { method: "post", path: `/api/v1/admin/students/${ID}`, summary: "Account command: disable | enable | reset-password | pseudonymise", auth: "admin", body: studentCommand, errors: ["ACCESS_DENIED", "NOT_FOUND", "CONFLICT"] },
   { method: "post", path: "/api/v1/admin/students/bulk", summary: "Validate or commit a student registration CSV", auth: "admin", multipart: ["file", "commit"], errors: ["VALIDATION_ERROR", "PAYLOAD_TOO_LARGE"] },
+  { method: "post", path: "/api/v1/admin/students/actions", summary: "Bulk action on selected or filtered students: disable | enable | promote | set-grade | reset-password (password re-confirmation)", auth: "admin", body: studentBulkBody, errors: ["ACCESS_DENIED", "VALIDATION_ERROR"] },
+  { method: "post", path: "/api/v1/admin/admins", summary: "Create administrator (one-time temporary password; password re-confirmation)", auth: "admin", body: adminCreateBody, errors: ["ACCESS_DENIED", "CONFLICT", "VALIDATION_ERROR"] },
+  { method: "post", path: `/api/v1/admin/admins/${ID}`, summary: "Administrator command: disable | enable | reset-password (password re-confirmation; never self or the last active admin)", auth: "admin", body: adminCommand, errors: ["ACCESS_DENIED", "CONFLICT", "NOT_FOUND"] },
   { method: "post", path: "/api/v1/admin/catalog/{kind}", summary: "Save grade | subject | teacher | branding", auth: "admin", body: c.catalogBody, errors: ["CONFLICT", "VALIDATION_ERROR"] },
   { method: "get", path: "/api/v1/admin/templates/{name}", summary: "Download a CSV template", auth: "admin", ok: { description: "CSV", contentType: "text/csv" }, errors: ["NOT_FOUND"] },
   { method: "post", path: "/api/internal/jobs/run", summary: "Scheduled job dispatcher (Bearer CRON_SECRET)", auth: "cron", errors: ["UNAUTHENTICATED"] },

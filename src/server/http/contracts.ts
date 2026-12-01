@@ -14,3 +14,7 @@ export const exportQuery = z.object({ includeVoided: z.enum(["0", "1"]).default(
 export const importCommand = z.discriminatedUnion("action", [z.object({ action: z.literal("commit"), allowDuplicate: z.boolean().default(false) }), z.object({ action: z.literal("discard") })]);
 export const catalogBody = z.object({ id: z.string().uuid().nullish(), data: z.unknown() });
 export const mediaAltBody = z.object({ id: z.string().uuid(), altText: z.string().max(500) });
+/** Delete one or more images (only unused ones are deleted; the rest are reported). */
+export const mediaDeleteBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(100) });
+/** Archive (hide from the bank and add-from-bank) or restore one or more questions. */
+export const questionArchiveBody = z.object({ ids: z.array(z.string().uuid()).min(1).max(100), archived: z.boolean() });
