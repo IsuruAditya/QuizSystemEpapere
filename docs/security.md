@@ -51,7 +51,7 @@ Verification target: **OWASP ASVS 5.0.0 Level 2**. This is a target, **not a com
 | Authorization | applies | Implemented and verified (role guard in `withRoute`, object ownership in services) |
 | Self-contained tokens, OAuth/OIDC, WebRTC | not applicable in MVP (no tokens issued to clients; no SSO) | N/A |
 | Cryptography | library-provided (scrypt via Better Auth; TLS by platform) | Implemented; no custom crypto |
-| Secure communication | platform TLS (Vercel, Neon `sslmode=require`) | Unverified until deployed |
+| Secure communication | platform TLS (Vercel); database TLS with certificate and host verification (`sslmode=verify-full` for the app's `pg` driver; `sslmode=require&sslaccept=strict` for Prisma's engine) | Verified from the development machine against Neon: TLS 1.3, Let's Encrypt certificate verified, mismatched identity refused; Vercel side unverified until deployed |
 | Configuration | applies | Implemented (env validation, secrets only in env, no default credentials); CI secret scan configured, not yet run |
 | Data protection | applies | Implemented (minimised leaderboard fields, redacted logs, pseudonymisation); retention policy awaits owner confirmation |
 | Security logging | applies | Implemented (audit events for admin actions; structured logs); alert wiring pending |
