@@ -15,7 +15,10 @@ function create(): PrismaClient {
   const adapter = new PrismaPg({
     connectionString: e.DATABASE_URL,
     max: e.DATABASE_POOL_MAX,
-    connectionTimeoutMillis: 5_000,
+    // 15 s: a suspended Neon compute (free tier scales to zero) can take several seconds to wake, more
+    // from a distant region. 5 s failed the first request after idle ("Connection terminated due to
+    // connection timeout"). Neon recommends 10–15 s for connection timeouts.
+    connectionTimeoutMillis: 15_000,
     idleTimeoutMillis: 10_000,
   });
   return new PrismaClient({ adapter });
