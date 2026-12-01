@@ -19,6 +19,8 @@ export interface UploadInput {
   bytes: Uint8Array;
   originalName: string;
   altText: string | null;
+  /** Set when the image was copied from an allowlisted URL during a CSV import (ADR-010); audited. */
+  sourceUrl?: string;
 }
 
 export async function uploadMedia(actor: Actor, input: UploadInput, requestId: string, store: MediaStore = mediaStore()) {
@@ -44,7 +46,8 @@ export async function uploadMedia(actor: Actor, input: UploadInput, requestId: s
     },
     select: { id: true, kind: true, width: true, height: true, altText: true, contentType: true, byteSize: true },
   });
-  await audit({ actorId: actor.userId, action: "media.uploaded", targetType: "media", targetId: id, detail: { kind: input.kind }, requestId });
+  const detail = input.sourceUrl ? { kind: input.kind, sourceUrl: input.sourceUrl } : { kind: input.kind };
+  await audit({ actorId: actor.userId, action: "media.uploaded", targetType: "media", targetId: id, detail, requestId });
   return m;
 }
 

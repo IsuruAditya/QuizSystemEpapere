@@ -29,9 +29,9 @@ Download the **Template** or the **Example (Sinhala + English)** from the import
 | correct_option | yes | `A`, `B`, `C` or `D` (case and spaces ignored). Numbers are rejected |
 | marks | yes | whole number 1–100 |
 | explanation, topic, difficulty | no | blank = none |
-| *_image_ref | no | a **media ID** from the Media page (URLs are rejected). Image-only content needs alt text on the media item |
+| *_image_ref | no | a **media ID** from the Media page, or an **https:// image URL** from a website the system administrator has allowed (`MEDIA_URL_IMPORT_HOSTS`; the import page lists them, or says URLs are switched off). URL images are downloaded once during upload, checked like uploads and stored privately; the cell then shows the new media ID. Image-only content needs alt text on the media item (add it under Media) |
 
-Save from Excel as **"CSV UTF-8"** so that Sinhala text survives. Upload, and every problem row is listed with its column. Edit the cells in place, or remove a row, then press **Revalidate changes**. Questions are added only when **all** rows are valid. Identical options produce a warning, not an error. Importing the same file into the same exam twice asks for confirmation. Imports never change a published exam.
+Save from Excel as **"CSV UTF-8"** so that Sinhala text survives. Image URLs: up to 30 different URLs are downloaded per upload or revalidation; if a file has more, press **Revalidate changes** to import the next batch. A URL that fails (not found, too large, not PNG/JPEG/WebP, website not allowed) is listed with the reason; fix the URL in the cell or replace it with a media ID, then revalidate. Use links that point directly at the image file (Google Drive "share" links are web pages, not images). Upload, and every problem row is listed with its column. Edit the cells in place, or remove a row, then press **Revalidate changes**. Questions are added only when **all** rows are valid. Identical options produce a warning, not an error. Importing the same file into the same exam twice asks for confirmation. Imports never change a published exam.
 
 ## Question bank
 

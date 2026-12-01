@@ -8,6 +8,7 @@ import { audit } from "../platform/audit";
 import { hit } from "../platform/rate-limit";
 import type { Actor } from "../auth/actor";
 import { insertVersion, mediaFacts } from "../authoring/questions";
+import { defaultImageUrlDeps, resolveImageUrls, type ImageUrlDeps } from "./image-urls";
 import { parseQuestionCsv, validateStagedRows, type RowIssue, type StagedRow } from "./question-csv";
 import { editRowsBody, reportSchema, resultSchema, stagedRowSchema, toJson } from "./stored";
 export { editRowsBody };
@@ -26,16 +27,22 @@ function refs(rows: StagedRow[]): string[] {
   return rows.flatMap((r) => cols.map((c) => r[c].trim().toLowerCase())).filter((v) => UUID.test(v));
 }
 
-async function buildReport(rows: StagedRow[], fileIssues: RowIssue[], duplicateOf: ImportReport["duplicateOf"]) {
+async function buildReport(rows: StagedRow[], fileIssues: RowIssue[], duplicateOf: ImportReport["duplicateOf"], refErrors?: ReadonlyMap<string, string>) {
   const media = await db.$transaction((t) => mediaFacts(t, refs(rows)));
-  const validated = validateStagedRows(rows, media);
+  const validated = validateStagedRows(rows, media, refErrors);
   const rowIssues = validated.flatMap((v) => v.issues);
   const report: ImportReport = { fileIssues, rowIssues, validRows: validated.filter((v) => v.input).length, totalRows: rows.length, duplicateOf };
   return { report, validated, errorCount: fileIssues.length + rowIssues.filter((i) => i.severity === "error").length, warningCount: rowIssues.filter((i) => i.severity === "warning").length };
 }
 
 /** Upload → parse → validate → stage (nothing touches exams yet). Raw bytes are not stored (C13). */
-export async function stageImport(actor: Actor, file: { name: string; bytes: Uint8Array }, targetExamId: string, requestId: string) {
+export async function stageImport(
+  actor: Actor,
+  file: { name: string; bytes: Uint8Array },
+  targetExamId: string,
+  requestId: string,
+  urlDeps: ImageUrlDeps = defaultImageUrlDeps(actor, requestId),
+) {
   const e = env();
   if (file.bytes.byteLength > e.IMPORT_MAX_BYTES) throw new AppError("PAYLOAD_TOO_LARGE", `File is larger than ${Math.round(e.IMPORT_MAX_BYTES / 1024)} KB.`);
   if (!/\.csv$/i.test(file.name)) throw new AppError("UNSUPPORTED_MEDIA", "Only .csv files are accepted.");
@@ -46,8 +53,11 @@ export async function stageImport(actor: Actor, file: { name: string; bytes: Uin
 
   const sha = createHash("sha256").update(file.bytes).digest("hex");
   const prior = await db.importJob.findFirst({ where: { targetExamId, fileSha256: sha, status: "COMMITTED" }, select: { id: true, committedAt: true } });
-  const { rows, fileIssues } = parseQuestionCsv(file.bytes, e.IMPORT_MAX_ROWS);
-  const b = await buildReport(rows, fileIssues, prior ? { importId: prior.id, committedAt: prior.committedAt!.toISOString() } : null);
+  const parsed = parseQuestionCsv(file.bytes, e.IMPORT_MAX_ROWS);
+  const fileIssues = parsed.fileIssues;
+  // Image URLs → private media copies (ADR-010; no-op when MEDIA_URL_IMPORT_HOSTS is empty).
+  const { rows, refErrors, imported } = await resolveImageUrls(parsed.rows, urlDeps);
+  const b = await buildReport(rows, fileIssues, prior ? { importId: prior.id, committedAt: prior.committedAt!.toISOString() } : null, refErrors);
   const job = await db.importJob.create({
     data: {
       actorId: actor.userId,
@@ -62,7 +72,7 @@ export async function stageImport(actor: Actor, file: { name: string; bytes: Uin
     },
     select: { id: true },
   });
-  await audit({ actorId: actor.userId, action: "import.staged", targetType: "import_job", targetId: job.id, detail: { sha256: sha, rows: rows.length, errors: b.errorCount }, requestId });
+  await audit({ actorId: actor.userId, action: "import.staged", targetType: "import_job", targetId: job.id, detail: { sha256: sha, rows: rows.length, errors: b.errorCount, imagesFromUrls: imported }, requestId });
   return getImport(job.id);
 }
 
@@ -94,18 +104,26 @@ export async function getImport(importId: string) {
 
 
 /** Edit staged rows in the preview and revalidate. Removal is explicit (never silent). */
-export async function editAndRevalidate(actor: Actor, importId: string, body: z.infer<typeof editRowsBody>, requestId: string) {
+export async function editAndRevalidate(
+  actor: Actor,
+  importId: string,
+  body: z.infer<typeof editRowsBody>,
+  requestId: string,
+  urlDeps: ImageUrlDeps = defaultImageUrlDeps(actor, requestId),
+) {
   const j = await getImport(importId);
   if (j.status !== "STAGED") throw new AppError("CONFLICT", "This import is no longer editable.");
   const edits = new Map(body.rows.map((r) => [r.rowNumber, r]));
   const remove = new Set(body.removeRowNumbers);
-  const rows = j.rows.filter((r) => !remove.has(r.rowNumber)).map((r) => edits.get(r.rowNumber) ?? r);
-  const b = await buildReport(rows, [], j.report.duplicateOf);
+  const edited = j.rows.filter((r) => !remove.has(r.rowNumber)).map((r) => edits.get(r.rowNumber) ?? r);
+  // URLs pasted in the preview (or left over from a failed download) are retried here.
+  const { rows, refErrors, imported } = await resolveImageUrls(edited, urlDeps);
+  const b = await buildReport(rows, [], j.report.duplicateOf, refErrors);
   await db.importJob.update({
     where: { id: importId, status: "STAGED" },
     data: { rows: toJson(rows), report: toJson(b.report), errorCount: b.errorCount, warningCount: b.warningCount },
   });
-  await audit({ actorId: actor.userId, action: "import.revalidated", targetType: "import_job", targetId: importId, detail: { edited: edits.size, removed: remove.size, errors: b.errorCount }, requestId });
+  await audit({ actorId: actor.userId, action: "import.revalidated", targetType: "import_job", targetId: importId, detail: { edited: edits.size, removed: remove.size, errors: b.errorCount, imagesFromUrls: imported }, requestId });
   return getImport(importId);
 }
 

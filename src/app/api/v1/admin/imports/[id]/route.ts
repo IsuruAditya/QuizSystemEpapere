@@ -3,6 +3,8 @@ import { idParams, withRoute } from "@/server/http/route";
 import { commitImport, discardImport, editAndRevalidate, editRowsBody, getImport } from "@/server/imports/imports";
 
 export const runtime = "nodejs";
+// Image URLs in the CSV are downloaded during upload/revalidation (ADR-010): worst case about 60 s.
+export const maxDuration = 120;
 
 export const GET = withRoute({ auth: "admin", params: idParams }, async ({ params }) => getImport(params.id));
 

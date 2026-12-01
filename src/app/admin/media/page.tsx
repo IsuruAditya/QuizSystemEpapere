@@ -9,7 +9,7 @@ export default async function MediaPage({ searchParams }: { searchParams: Promis
   const pages = Math.max(1, Math.ceil(r.total / 30));
   return (
     <>
-      <PageHeader title="Media" subtitle="Copy a media ID into the CSV image columns or the question editor. External image URLs are not accepted." />
+      <PageHeader title="Media" subtitle="Copy a media ID into the CSV image columns or the question editor. Images imported from URLs also appear here; add alt text to image-only ones." />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <section>
           {r.items.length === 0 ? (

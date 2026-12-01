@@ -4,6 +4,7 @@ import { Alert, ButtonLink, PageHeader } from "@/components/ui";
 import { env } from "@/server/env";
 import { getExamSummary } from "@/server/authoring/exam-views";
 import { getImport } from "@/server/imports/imports";
+import { parseAllowedHosts } from "@/server/media/remote-image";
 import { requireUuid } from "@/server/http/page";
 
 export default async function ImportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ importId?: string }> }) {
@@ -18,7 +19,12 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
       {e.status !== "DRAFT" ? (
         <Alert kind="warn">This exam is published. Imports only go into draft exams; duplicate the exam to use a different paper.</Alert>
       ) : (
-        <ImportWorkspace examId={id} maxKb={Math.round(env().IMPORT_MAX_BYTES / 1024)} initial={existing && existing.targetExamId === id ? existing : null} />
+        <ImportWorkspace
+          examId={id}
+          maxKb={Math.round(env().IMPORT_MAX_BYTES / 1024)}
+          initial={existing && existing.targetExamId === id ? existing : null}
+          imageUrlHosts={parseAllowedHosts(env().MEDIA_URL_IMPORT_HOSTS)}
+        />
       )}
     </>
   );

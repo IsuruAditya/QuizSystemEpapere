@@ -9,8 +9,8 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | `npm run check:encoding` | PASS (all files valid UTF-8, no mojibake) |
 | `npm run lint` | PASS (0 problems, `--max-warnings=0`) |
 | `npm run typecheck` | PASS |
-| `npm test` (unit) | **PASS: 55/55** in 6 files (grading, CSV, timing/ranking/release, sync queue, OpenAPI contract, media storage configuration) |
-| `npm run test:integration` (real PostgreSQL `epapere_test`) | **PASS: 60/60** in 6 files (attempts, ranking/import/regrade/export, security over HTTP handlers, query plans, session settings, timezone) |
+| `npm test` (unit) | **PASS: 109/109** in 7 files (grading, CSV, timing/ranking/release, sync queue, OpenAPI contract, media storage configuration, image-URL import guards) |
+| `npm run test:integration` (real PostgreSQL `epapere_test`) | **PASS: 62/62** in 6 files (attempts, ranking/import/regrade/export, security over HTTP handlers, query plans, session settings, timezone) |
 | `npx prisma migrate deploy` on an empty database | PASS (integration global setup resets and migrates every run; dev and E2E databases also migrated) |
 | `npm audit --omit=dev --audit-level=high` | PASS (0 vulnerabilities after overrides; see security.md) |
 | `gitleaks git --config .gitleaks.toml .` (8.24.3, full history) | PASS (2 commits, no leaks; the only default-rule finding is the allowlisted E2E placeholder) |
@@ -41,6 +41,7 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | Database pool waited only 5 s for a connection; the first request after the free Neon compute had suspended failed ("Connection terminated due to connection timeout", seen in `npm run db:seed`) | owner's run against Neon | `connectionTimeoutMillis` 15 s in `src/server/db.ts` (Neon recommends 10–15 s) |
 | Demo students on a cloud database had no known password: the seed creates students once and never changes existing passwords, and `dev:credentials` is local-only by design | beta setup | `npm run dev:reset-demo-passwords`: demo accounts only, refuses production and passwords under 8 characters, signs out, clears the failed-sign-in counter, audits, never prints the password. Verified on the local database (18 checks) |
 | Prisma's native schema engine could not connect to Neon from the developer's Windows machine (P1001 after the timeout) while Node connected | owner's `prisma migrate deploy` | `npm run db:migrate:node` (Node driver, Prisma's advisory lock and bookkeeping format); verified against real Prisma on local databases: `migrate status` up to date, schemas identical. Applied to the beta database: 3 migrations, 27 tables. Root cause in the engine not found |
+| `cross-spawn` 7.0.6 command-injection advisory on Windows (GHSA-ghv9-86vm-4v8m, critical), reached in production dependencies via `@vercel/blob` → `execa` and `prisma` → `foreground-child` | `npm audit --omit=dev` | `npm audit fix`: lockfile-only update to 7.1.2 (same major, maintainer satazor); 0 vulnerabilities |
 
 ## NOT RUN (and why)
 
@@ -54,6 +55,7 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | axe on admin, result and leaderboard pages | not yet scripted | extend `mobile-a11y.spec.ts` |
 | Backup restore drill | needs Neon | operations.md |
 | Vercel/Neon/Blob deployment checks (TLS, pooler behaviour, job scheduler, Blob private reads) | no credentials | deployment.md |
+| Image-URL import end to end on Vercel with Cloudinary (real allowlisted website → private Cloudinary copy → student view) | needs `MEDIA_URL_IMPORT_HOSTS` on the deployment; covered locally by unit + integration tests and a live downloader check (real downloads from 3 hosts; 127.0.0.1-resolving host, non-allowlisted redirect and oversize refused) | import a CSV with one image URL on the deployed site |
 | Cloudinary adapter against a real account (upload as `authenticated`, signed server-side read, unsigned URL refused) | no credentials; unit tests cover only configuration validation and key mapping | deployment.md section 7, step 7 (upload an image under Media and see its thumbnail) |
 | Job lease crash/takeover under real process kill | lease logic implemented; only retry/recovery paths tested | add a test that expires a lease mid-run |
 

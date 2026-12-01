@@ -20,7 +20,7 @@ export interface ImportState {
   warningCount: number;
 }
 
-export function ImportWorkspace({ examId, maxKb, initial }: { examId: string; maxKb: number; initial: ImportState | null }) {
+export function ImportWorkspace({ examId, maxKb, initial, imageUrlHosts }: { examId: string; maxKb: number; initial: ImportState | null; imageUrlHosts: readonly string[] }) {
   const router = useRouter();
   const [job, setJob] = useState<ImportState | null>(initial);
   const [edits, setEdits] = useState<Record<number, Row>>({});
@@ -45,7 +45,10 @@ export function ImportWorkspace({ examId, maxKb, initial }: { examId: string; ma
       <Card>
         <h2 className="font-bold">1. Choose a CSV file</h2>
         <p className="mt-1 text-sm text-muted">
-          UTF-8 CSV, up to {maxKb} KB. Single-choice questions with four options. Image references are media IDs from the Media page.{" "}
+          UTF-8 CSV, up to {maxKb} KB. Single-choice questions with four options. Image cells take a media ID from the Media page
+          {imageUrlHosts.length > 0
+            ? ` or an https:// image URL from: ${imageUrlHosts.join(", ")} (copied privately during import; image-only options still need alt text under Media).`
+            : " (image URLs are switched off)."}{" "}
           <a className="underline" href="/api/v1/admin/templates/questions-template.csv">Template</a> ·{" "}
           <a className="underline" href="/api/v1/admin/templates/questions-example.csv">Example (Sinhala + English)</a>
         </p>

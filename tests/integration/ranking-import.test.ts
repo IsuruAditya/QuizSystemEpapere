@@ -7,6 +7,7 @@ import { createGradingCorrection, exportResultsCsv, voidAttempt } from "@/server
 import { getResultForStudent } from "@/server/results/review";
 import { runJobsOnce } from "@/server/platform/job-runner";
 import { commitImport, editAndRevalidate, stageImport } from "@/server/imports/imports";
+import { defaultImageUrlDeps } from "@/server/imports/image-urls";
 import { createExam, defaultSettings, publishExam } from "@/server/authoring/exams";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -229,6 +230,55 @@ describe("CSV import workflow (§19.2, §19.3)", () => {
     const v = await db.exam.findUniqueOrThrow({ where: { id: e.id }, include: { currentVersion: true } });
     expect(v.currentVersion!.questionCount).toBe(3);
     expect(v.currentVersion!.totalMarks).toBe(4);
+  });
+
+  it("image URLs (ADR-010): copied once as private media, failures reported per cell, commit stores media IDs only", async () => {
+    const e = await draftExam();
+    const PNG = new Uint8Array(Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4c50000000049454e44ae426082", "hex"));
+    const good = "https://img.example.com/geometry/tri.png";
+    const svg = "https://img.example.com/evil.png";
+    const fetched: string[] = [];
+    // Real upload checks and storage; only the network download is replaced.
+    const real = defaultImageUrlDeps(admin, "t");
+    const urlDeps = {
+      ...real,
+      allowedHosts: ["img.example.com"],
+      fetchImage: async (u: string) => {
+        fetched.push(u);
+        return { bytes: u === svg ? new TextEncoder().encode("<svg onload=alert(1)>") : PNG, fileName: u.split("/").pop()!, finalUrl: u };
+      },
+    };
+    const header = "external_id,type,question_text,option_a,option_b,option_c,option_d,correct_option,marks,explanation,topic,difficulty,question_image_ref,option_a_image_ref,option_b_image_ref,option_c_image_ref,option_d_image_ref";
+    const csv = [header, `G1,,Find angle x,30,45,60,90,B,2,,,,${good},,,,`, `G2,,Same figure,1,2,3,4,A,1,,,,${good},,,,`, `G3,,Bad image,1,2,3,4,A,1,,,,${svg},,,,`, `G4,,Blocked host,1,2,3,4,A,1,,,,https://evil.example.net/a.png,,,,`].join("\n");
+
+    const staged = await stageImport(admin, { name: "urls.csv", bytes: new TextEncoder().encode(csv) }, e.id, "t", urlDeps);
+    expect(fetched.sort()).toEqual([svg, good].sort()); // each allowed URL once; blocked host never fetched
+    const mediaId = staged.rows.find((r) => r.rowNumber === 2)!.question_image_ref;
+    expect(mediaId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(staged.rows.find((r) => r.rowNumber === 3)!.question_image_ref).toBe(mediaId);
+    expect(await db.media.findUniqueOrThrow({ where: { id: mediaId } })).toMatchObject({ kind: "QUESTION_IMAGE", contentType: "image/png", originalName: "tri.png" });
+    expect(await db.auditEvent.count({ where: { action: "media.uploaded", targetId: mediaId, detail: { path: ["sourceUrl"], equals: good } } })).toBe(1);
+    const byRow = (n: number) => staged.report.rowIssues.filter((i) => i.rowNumber === n).map((i) => i.message).join(" ");
+    expect(byRow(4)).toMatch(/could not be imported: the downloaded file is not a usable image/);
+    expect(byRow(5)).toMatch(/could not be imported: Images from evil\.example\.net are not allowed/);
+    expect(staged.errorCount).toBe(2);
+    expect(await db.media.count({ where: { originalName: "evil.png" } })).toBe(0); // SVG never stored
+
+    // Remove the bad rows; revalidation does not download again (cells already hold the media ID).
+    fetched.length = 0;
+    const fixed = await editAndRevalidate(admin, staged.id, { rows: [], removeRowNumbers: [4, 5] }, "t", urlDeps);
+    expect(fixed.errorCount).toBe(0);
+    expect(fetched).toEqual([]);
+    const done = await commitImport(admin, staged.id, { allowDuplicate: false }, "t");
+    const versions = await db.questionVersion.findMany({ where: { id: { in: done.questionVersionIds } }, select: { stemMediaId: true } });
+    expect(versions.map((v) => v.stemMediaId)).toEqual([mediaId, mediaId]);
+  });
+
+  it("image URLs stay switched off without an allowlist (default)", async () => {
+    const e = await draftExam();
+    const header = "external_id,type,question_text,option_a,option_b,option_c,option_d,correct_option,marks,explanation,topic,difficulty,question_image_ref,option_a_image_ref,option_b_image_ref,option_c_image_ref,option_d_image_ref";
+    const staged = await stageImport(admin, { name: "off.csv", bytes: new TextEncoder().encode(`${header}\nO1,,Q,1,2,3,4,A,1,,,,https://img.example.com/a.png,,,,`) }, e.id, "t");
+    expect(staged.report.rowIssues[0]!.message).toMatch(/Image URLs are switched off/);
   });
 
   it("rejects non-CSV and spreadsheet archives", async () => {

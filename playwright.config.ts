@@ -15,6 +15,7 @@ export const E2E_ENV = {
   CRON_SECRET: "e2e-cron-secret-e2e-cron-secret-0123456789",
   MEDIA_STORE: "local",
   MEDIA_LOCAL_DIR: ".local-media",
+  MEDIA_URL_IMPORT_HOSTS: "",
   LOG_LEVEL: "warn",
 };
 

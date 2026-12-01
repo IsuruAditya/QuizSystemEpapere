@@ -109,8 +109,22 @@ const OPTION_COLS = ["option_a", "option_b", "option_c", "option_d"] as const;
 const OPTION_IMG_COLS = ["option_a_image_ref", "option_b_image_ref", "option_c_image_ref", "option_d_image_ref"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Validate staged rows (also after admin edits). Invalid rows are reported, never dropped. */
-export function validateStagedRows(rows: readonly StagedRow[], media: ReadonlyMap<string, MediaFact>): ValidatedRow[] {
+export const IMAGE_REF_COLUMNS = ["question_image_ref", ...OPTION_IMG_COLS] as const;
+
+/** True when a cell is meant as a URL (scheme://…), so URL-specific problems can be explained. */
+export function looksLikeUrl(value: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value.trim());
+}
+
+/** Key for per-cell messages produced before validation (image URL downloads, ADR-010). */
+export const cellKey = (rowNumber: number, column: Column) => `${rowNumber}:${column}`;
+
+/**
+ * Validate staged rows (also after admin edits). Invalid rows are reported, never dropped.
+ * `refErrors` carries download failures for image-URL cells (keyed by cellKey); a URL that is still in
+ * a cell after the URL step either failed (message from refErrors) or URLs are switched off.
+ */
+export function validateStagedRows(rows: readonly StagedRow[], media: ReadonlyMap<string, MediaFact>, refErrors: ReadonlyMap<string, string> = new Map()): ValidatedRow[] {
   const counts = new Map<string, number>();
   for (const r of rows) {
     const k = r.external_id.trim();
@@ -134,7 +148,10 @@ export function validateStagedRows(rows: readonly StagedRow[], media: ReadonlyMa
       const v = r[col].trim();
       if (!v) return null;
       if (!UUID.test(v)) {
-        add(col, "Image reference must be a media ID copied from the Media library (URLs are not accepted).");
+        const reason = refErrors.get(cellKey(r.rowNumber, col));
+        if (reason) add(col, `Image URL could not be imported: ${reason}`);
+        else if (looksLikeUrl(v)) add(col, "Image URLs are switched off. Use a media ID from the Media library, or ask the system administrator to allow the image website (MEDIA_URL_IMPORT_HOSTS).");
+        else add(col, "Image reference must be a media ID from the Media library or an https:// image URL.");
         return null;
       }
       return v.toLowerCase();

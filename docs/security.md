@@ -29,7 +29,7 @@ Verification target: **OWASP ASVS 5.0.0 Level 2**. This is a target, **not a com
 | Malicious upload (SVG/HTML as .png) | magic-byte sniff + dimension parse; server-generated keys; `nosniff` | upload test |
 | Stored XSS via imported text | React text rendering; KaTeX `trust:false`, no macros; CSP | code review (no `dangerouslySetInnerHTML` except KaTeX output) |
 | CSV formula injection in exports | `csvSafeCell` prefixes `= + - @ TAB CR` | export test |
-| SSRF through image URLs in CSV | URLs rejected; only media IDs accepted | CSV validation test |
+| SSRF through image URLs in CSV | Off unless `MEDIA_URL_IMPORT_HOSTS` is set (ADR-010). When on: allowlisted hosts only (exact or `*.` subdomain; no IPs, no bare `*`); https on port 443 without credentials; every resolved address must be public (RFC 6890 special-purpose ranges, IPv4-mapped IPv6 refused) and the socket connects to the checked address (custom DNS lookup, no pooled sockets), so DNS rebinding cannot switch to an internal address; at most 3 redirects, each re-checked; 8 s and `MEDIA_MAX_BYTES` caps; bytes then pass the normal upload checks and are stored privately | unit tests (address ranges, allowlist, URL rules, resolver); integration test (real DB/storage, SVG refused, blocked host never fetched); live check: localtest.me → 127.0.0.1 refused, redirect to a non-allowlisted host refused |
 | Open redirect via `returnTo` | `safeReturnTo` allows only same-origin relative paths | unit-level (function) |
 | Password in URL on slow networks | `ClientForm` uses `method="post"` and disables controls until hydration | E2E asserts `method="post"` |
 | Role escalation | no web endpoint changes roles; admins only via CLI | security test |

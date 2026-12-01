@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { invalidAllowedHost, parseAllowedHosts } from "./media/remote-image";
 
 const schema = z
   .object({
@@ -16,6 +17,9 @@ const schema = z
     CLOUDINARY_CLOUD_NAME: z.string().trim().min(1).optional(),
     CLOUDINARY_API_KEY: z.string().trim().min(1).optional(),
     CLOUDINARY_API_SECRET: z.string().trim().min(1).optional(),
+    // Image URLs in question CSVs (ADR-010): comma-separated allowlist of websites, e.g.
+    // "res.cloudinary.com, *.example.lk". Empty (default) = feature OFF; only media IDs are accepted.
+    MEDIA_URL_IMPORT_HOSTS: z.string().default(""),
     IMPORT_MAX_BYTES: z.coerce.number().int().positive().max(4_000_000).default(1_048_576),
     IMPORT_MAX_ROWS: z.coerce.number().int().positive().max(5000).default(500),
     MEDIA_MAX_BYTES: z.coerce.number().int().positive().max(4_000_000).default(2_097_152),
@@ -30,6 +34,9 @@ const schema = z
         if (!v[k]) ctx.addIssue({ code: "custom", path: [k], message: "required when MEDIA_STORE=cloudinary" });
     if ((v.APP_ENV === "production" || v.APP_ENV === "preview") && v.MEDIA_STORE === "local")
       ctx.addIssue({ code: "custom", path: ["MEDIA_STORE"], message: "local media store is not allowed in preview/production" });
+    const badHost = invalidAllowedHost(parseAllowedHosts(v.MEDIA_URL_IMPORT_HOSTS));
+    if (badHost !== null)
+      ctx.addIssue({ code: "custom", path: ["MEDIA_URL_IMPORT_HOSTS"], message: `invalid host "${badHost}": use names like example.com or *.example.com (no "*" alone, no IP addresses, no https://)` });
     // Image records live in the database; with a shared cloud database the files must be shared too.
     if (v.MEDIA_STORE === "local" && URL.canParse(v.DATABASE_URL) && !isLocalHost(new URL(v.DATABASE_URL).hostname))
       ctx.addIssue({ code: "custom", path: ["MEDIA_STORE"], message: "local media store needs a local database; with a cloud database use cloudinary or vercel-blob" });

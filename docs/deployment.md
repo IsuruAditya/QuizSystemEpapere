@@ -102,6 +102,7 @@ The bootstrap prints the database host first (check that it is the Neon host) an
 | `MEDIA_STORE` | `cloudinary` |
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | same as `.env` |
 | `CLIENT_IP_HEADER` | `x-real-ip` |
+| `MEDIA_URL_IMPORT_HOSTS` | optional: websites allowed for image URLs in CSVs, e.g. `res.cloudinary.com` (ADR-010). Leave unset to keep URLs off |
 
 Mark the secrets as **Sensitive**. Redeploy after saving. If anything is missing, the function logs list every invalid variable. Share only `APP_ORIGIN`: preview URLs change on every push and their form submissions are rejected by the origin check.
 
