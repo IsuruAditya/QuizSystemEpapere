@@ -58,7 +58,7 @@ Verification target: **OWASP ASVS 5.0.0 Level 2**. This is a target, **not a com
 
 ## Residual risks and gaps (owner decisions needed)
 
-1. **No MFA for administrators** and a 12-hour admin session. Mitigation: password re-confirmation for resets, voids and key corrections; few admins. Post-MVP: Better Auth `twoFactor` and shorter admin sessions.
+1. **No MFA for administrators** and a 12-hour admin session. Mitigation: password re-confirmation for resets (single and bulk), voids, key corrections and every administrator-account action (create, deactivate, reactivate, reset); no self-deactivation and no deactivating the last active admin; few admins. Post-MVP: Better Auth `twoFactor` and shorter admin sessions.
 2. **CSP allows inline scripts** (required by Next.js without a nonce pipeline). Mitigated by React escaping and no user HTML. Post-MVP: nonce-based CSP.
 3. **No full ASVS L2 line-by-line review yet.** Recommended before the 5,000-student release.
 4. Better Auth compares scrypt-derived keys with `===` (not constant-time). Practical risk is negligible because the attacker cannot steer the derived key; noted for upstream.

@@ -35,6 +35,9 @@ Save from Excel as **"CSV UTF-8"** so that Sinhala text survives. **Images as fi
 
 ## Question bank
 
+Use **Active** and **Archived** at the top of the bank. Select questions with the checkboxes and choose **Archive selected** to hide them from the bank and from “Add from question bank”, or open the **Archived** view and **Restore selected**. Archiving never deletes anything: published exams keep their frozen copy, and draft exams that already contain the question keep it. A single question can also be archived or restored from its edit page.
+
+
 Editing a question saves a **new version**. Draft exams switch to the new version; published exams keep the version they were published with.
 
 ## Students
@@ -44,6 +47,22 @@ Editing a question saves a **new version**. Draft exams switch to the new versio
 - **Reset password** asks for your password, shows a one-time temporary password, and signs the student out everywhere. The student must choose a new password at their next sign-in. Confirm the student's identity before giving it out.
 - **Disable** signs the student out immediately and blocks new attempts. An exam already in progress ends at its deadline with the answers already saved.
 - **Remove personal data** is permanent: profile details are erased and results are kept anonymously.
+- **Bulk actions:** tick students (or **Select all on this page**, then **Select all N students matching this filter** to include every page), choose an action and press **Apply**:
+  - **Promote to the next grade** (end of the school year; students already in the highest grade are skipped), **Move to grade…**, **Disable accounts**, **Enable accounts**;
+  - **Reset passwords** asks for your password and ends with **Download credentials CSV**: the temporary passwords are shown only once.
+  Removed students are always skipped; the result lists every skipped student with the reason. Each change appears in the student's own history.
+
+## Media
+
+Upload one or many images at once (PNG, JPEG or WebP). Filter by name, type and **In use / Not used**. Open an image to see it larger, add **alternative text**, copy its media ID and see every question, teacher or exam that uses it. **Delete** works for one image (details page) or many (tick them and **Delete selected**): only images that nothing uses are deleted; images in use cannot be selected and are listed with the reason. Deleting cannot be undone.
+
+## Exams: deleting a draft
+
+A draft that was never published and has no attempts shows **Delete draft** on its page. It deletes the draft and its staged imports; its questions stay in the question bank (archive them there if they are not needed). Published exams are never deleted: **Archive** them instead.
+
+## Administrators
+
+**Admins** in the menu lists every administrator with status and last sign-in. **Add an administrator** with a username (lower case, e.g. `kasun.perera`), a full name and your password; a temporary password is shown once and must be changed at first sign-in. For another administrator you can **Deactivate**, **Reactivate** or **Reset password** (each asks for your password). You cannot deactivate yourself or the last active administrator. Use **Change my password** for your own account.
 
 ## Results, rankings, voids and key corrections
 

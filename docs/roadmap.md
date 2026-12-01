@@ -13,6 +13,16 @@
 | Experience | Sinhala default and English; light and dark themes; accessible native controls; honest loading, offline and error states |
 | Operations | Migrations with DB constraints; audit log; job runner; structured logs; CI workflow; k6 harness; deployment, operations and admin docs |
 
+## Priority 1 admin housekeeping (delivered)
+
+Media library (usage counts, search and filters, details page with alt text, multi-file upload, safe single and bulk delete), delete never-published draft exams, archive and restore questions, bulk student actions (promote, move grade, disable, enable, reset passwords; selected or all matching), administrator accounts (add, deactivate, reactivate, reset), clearer sign-in errors. See ADR-012.
+
+## Next (recommended order)
+
+1. Before the first real ranked exam: question and option shuffling, per-question statistics (percent correct, option distribution), extra-time accommodations, admin MFA.
+2. During the beta: WhatsApp share and reminder links, question bank filters and tags with bulk add to exams, student progress page.
+3. After launch: teacher accounts, exam series and calendar, classes, more question types, printable reports and certificates, trash bin and audit-log viewer, Excel import and bank export, Sinhala admin interface.
+
 ## Later (Post-MVP, documented, not implemented)
 
 | Item | Reason deferred / notes |

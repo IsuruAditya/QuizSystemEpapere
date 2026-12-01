@@ -10,12 +10,12 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | `npm run lint` | PASS (0 problems, `--max-warnings=0`) |
 | `npm run typecheck` | PASS |
 | `npm test` (unit) | **PASS: 127/127** in 8 files (grading, CSV, timing/ranking/release, sync queue, OpenAPI contract, media storage configuration, image-URL import guards, image file names and the images-ZIP reader) |
-| `npm run test:integration` (real PostgreSQL `epapere_test`) | **PASS: 64/64** in 6 files (attempts, ranking/import/regrade/export, security over HTTP handlers, query plans, session settings, timezone) |
+| `npm run test:integration` (real PostgreSQL `epapere_test`) | **PASS: 79/79** in 7 files (attempts, ranking/import/regrade/export, security over HTTP handlers, query plans, session settings, timezone) |
 | `npx prisma migrate deploy` on an empty database | PASS (integration global setup resets and migrates every run; dev and E2E databases also migrated) |
 | `npm audit --omit=dev --audit-level=high` | PASS (0 vulnerabilities after overrides; see security.md) |
 | `gitleaks git --config .gitleaks.toml .` (8.24.3, full history) | PASS (2 commits, no leaks; the only default-rule finding is the allowlisted E2E placeholder) |
 | `npm run build` | PASS |
-| `npm run test:e2e` (Playwright, desktop Chromium + Pixel 5) | **PASS: 8/8** (images ZIP import in a real browser under the CSP; full admin→student flow; axe A/AA light and dark on four student screens, two viewports; keyboard; offline recovery). Re-run after the teal UI redesign |
+| `npm run test:e2e` (Playwright, desktop Chromium + Pixel 5) | **PASS: 11/11** (admin housekeeping with axe on Media, Students, Question bank and Administrators; images ZIP import in a real browser under the CSP; full admin→student flow; axe A/AA light and dark on four student screens, two viewports; keyboard; offline recovery). Re-run after the teal UI redesign |
 | `npm run admin:bootstrap` | PASS (creates the first admin; a second run is refused) |
 | `npm run db:seed` (twice) | PASS (idempotent) |
 | k6 smoke (5 scenarios, 20 users, local) + `load-verify.ts` | PASS (see load-test-report.md). **Not a capacity result** |
@@ -45,6 +45,10 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | `cross-spawn` 7.0.6 command-injection advisory on Windows (GHSA-ghv9-86vm-4v8m, critical), reached in production dependencies via `@vercel/blob` → `execa` and `prisma` → `foreground-child` | `npm audit --omit=dev` | `npm audit fix`: lockfile-only update to 7.1.2 (same major, maintainer satazor); 0 vulnerabilities |
 | Upload file names lost Sinhala vowel signs and ZWJ (`ත්‍රිකෝණය.png` stored as `තරකණය.png`), so different Sinhala names could collapse into one and match the wrong image | unit test written for CSV file-name matching | `cleanFileName` keeps combining marks (\p{M}) and ZWJ/ZWNJ, NFC-normalised; names stay display-only and storage keys stay generated IDs. Names stored before the fix keep their old form |
 | Committing a 64-question CSV to the Neon beta database failed with "Something went wrong" and added nothing: one INSERT per row (~5 round trips per question, ~0.36 s each) exceeded the 30 s commit transaction, and the browser's 20 s default request timeout gave up first with a generic message | owner's import of a 64-question paper | Bulk inserts (`insertNewQuestions`: questions, versions, options and draft items in 4 statements whatever the row count). Client timeouts above server limits (commit 60 s; upload/revalidate 130 s for image URLs). The import page explains a timeout and that nothing was half-saved. Verified: 64-row stage + commit through a proxy adding 365 ms per round trip: stage 2.7 s, commit 5.5 s, order/stems/options/keys correct |
+| Sign-in reported every failure (database down, timeouts, session errors) as "The ID or password is incorrect" and counted it against the account | code review (owner's beta) | only Better Auth credential errors (401/422, invalid username or password, disabled account) give the generic 401 and count; other failures surface as 503 `TEMPORARY_FAILURE` and are logged. Same fix for "current password is incorrect" in password change. Integration test: forced infrastructure error → 503, counter unchanged; disabled account with the right password → generic 401 |
+| Every image appeared twice in the beta Media library (15 identical pairs) | read-only check of the beta database | the reuse code was correct; the server that handled both uploads ran code from before it. New integration test uploads identical bytes twice **through the HTTP route** and gets one record. The 15 unused copies can now be deleted from the Media page |
+| Media table had two links per row to the same page (thumbnail and name), a duplicate tab stop for keyboard and screen-reader users | new E2E (strict locator) | thumbnail link removed from the tab order and accessibility tree; the name link remains |
+| No way to delete unused images, delete abandoned drafts, archive questions, act on many students, or manage administrators outside the CLI | owner's review against real-world systems | Priority 1 admin features (ADR-012): media library with usage, filters, details, multi-upload and safe bulk delete; draft exam delete; question archive/restore; bulk student actions incl. "all matching the filter"; administrator accounts page. 15 integration tests + 3 E2E |
 
 ## NOT RUN (and why)
 
@@ -55,7 +59,7 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | k6 `exam_session` (60 min) and `expiry` smoke | time; planned on staging | staging run |
 | Firefox/Safari/real Android devices | only Chromium installed | Playwright WebKit/Firefox + device lab |
 | Manual screen-reader passes (NVDA, TalkBack, VoiceOver) | manual | accessibility-report.md checklist |
-| axe on admin, result and leaderboard pages | not yet scripted | extend `mobile-a11y.spec.ts` |
+| axe on the remaining admin pages (exams, results, settings, import), result and leaderboard pages | not yet scripted | extend `admin-housekeeping.spec.ts` / `mobile-a11y.spec.ts` |
 | Backup restore drill | needs Neon | operations.md |
 | Vercel/Neon/Blob deployment checks (TLS, pooler behaviour, job scheduler, Blob private reads) | no credentials | deployment.md |
 | Images ZIP import on Vercel with Cloudinary (browser → media upload → Cloudinary → preview) | verified locally with the local media store (E2E); not yet on the deployment | import the paper CSV with its images ZIP on the deployed site |

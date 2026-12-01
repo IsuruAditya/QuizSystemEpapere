@@ -11,6 +11,7 @@ Target: **WCAG 2.2 Level AA** for student and administrator journeys. This is a 
 | Narrow-screen reflow (no horizontal scroll) | attempt screen with Sinhala text | Pixel 5 viewport | **Pass** |
 | `lang` metadata | `<html lang="si">` by default, `en` after the toggle; admin area marked `lang="en"` | E2E assertion + code | **Pass** |
 | Offline status announced | status region updates text (Sinhala) when offline and again on reconnect | E2E | **Pass** |
+| axe-core on admin screens | Media (list, details, delete dialog), Students (with bulk actions), Question bank, Administrators; light theme, desktop | Playwright `admin-housekeeping.spec.ts` | **Pass** (no serious/critical violations) |
 | Full journey | admin import→publish; student start→save→refresh→submit→result→leaderboard | Playwright desktop | **Pass** (functional; axe not run on every step) |
 
 ## Design measures
@@ -28,7 +29,7 @@ Target: **WCAG 2.2 Level AA** for student and administrator journeys. This is a 
 ## Not yet verified (must be done before claiming AA)
 
 1. **Manual screen-reader passes**: NVDA + Chrome (Windows), TalkBack + Chrome (Android), VoiceOver + Safari (iOS) over the full attempt journey, including the submit dialog, reconnect, time-up and result review.
-2. axe on **admin screens**, the **result/review** page and the **leaderboard** page.
+2. axe on the remaining **admin screens** (exams, results, settings, import), the **result/review** page and the **leaderboard** page.
 3. Real older mid-range Android devices and Safari/Firefox (only Chromium was automated).
 4. 200 % / 400 % zoom checks on the attempt screen.
 5. Focus restoration after the submit dialog closes in all browsers (implemented: focus returns to "Review and submit").
