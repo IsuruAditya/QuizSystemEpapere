@@ -19,6 +19,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:node": "node --env-file-if-exists=.env scripts/migrate-pg.mjs",
     "dev:credentials": "tsx --conditions=react-server --env-file-if-exists=.env scripts/dev-credentials.ts",
+    "dev:reset-demo-passwords": "tsx --conditions=react-server --env-file-if-exists=.env scripts/reset-demo-passwords.ts",
     "db:seed": "tsx --conditions=react-server --env-file-if-exists=.env scripts/seed.ts",
     "admin:bootstrap": "tsx --conditions=react-server --env-file-if-exists=.env scripts/bootstrap-admin.ts",
     "test": "vitest run --project unit",

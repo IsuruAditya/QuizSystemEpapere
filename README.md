@@ -47,6 +47,10 @@ The database runs in UTC (enforced by migration `20261120000200_utc_timezone`). 
 | `npm run check:encoding` | Fail on invalid UTF-8 or mojibake (protects Sinhala text) |
 | `npm run load:prepare` + `k6 run load/k6/scenarios.js` | Capacity harness on a **staging** database ([docs/load-test-report.md](docs/load-test-report.md)) |
 | `npm audit --omit=dev --audit-level=high` | Dependency review (CI also runs gitleaks and CodeQL) |
+| `npm run db:migrate:node` | Apply migrations through the Node driver when Prisma's engine cannot connect (records them in Prisma's format; [deployment.md](docs/deployment.md) §7) |
+| `npm run dev:credentials` | Local database only: known passwords for `admin.local` and EP90001–3 |
+| `npm run dev:reset-demo-passwords` | Set the seeded demo students EP90001–3 to `SEED_STUDENT_PASSWORD` (any database except production; demo accounts only) |
+| `node scripts/run-logged.mjs <name>.log <command>` | Run a command and save its output to `logs/<name>.log` (git-ignored) with an `EXIT=` marker |
 
 ## Where things are
 
