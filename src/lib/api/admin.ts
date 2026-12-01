@@ -81,9 +81,13 @@ export const questionsApi = {
 };
 
 export const importsApi = {
-  upload: <T>(form: FormData) => api<T>("/api/v1/admin/imports", { form, timeoutMs: 60_000 }),
-  revalidate: <T>(id: string, rows: object[], removeRowNumbers: number[]) => api<T>(`/api/v1/admin/imports/${id}`, { method: "PATCH", body: { rows, removeRowNumbers } }),
-  commit: (id: string, allowDuplicate: boolean) => api<{ questionVersionIds: string[] }>(`/api/v1/admin/imports/${id}`, { body: { action: "commit", allowDuplicate } }),
+  // Client timeouts must exceed the server's own limits, or the browser reports a failure while the
+  // server is still working: upload/revalidate may download image URLs (route maxDuration 120 s);
+  // commit runs one transaction of at most 30 s.
+  upload: <T>(form: FormData) => api<T>("/api/v1/admin/imports", { form, timeoutMs: 130_000 }),
+  revalidate: <T>(id: string, rows: object[], removeRowNumbers: number[]) =>
+    api<T>(`/api/v1/admin/imports/${id}`, { method: "PATCH", body: { rows, removeRowNumbers }, timeoutMs: 130_000 }),
+  commit: (id: string, allowDuplicate: boolean) => api<{ questionVersionIds: string[] }>(`/api/v1/admin/imports/${id}`, { body: { action: "commit", allowDuplicate }, timeoutMs: 60_000 }),
   discard: (id: string) => api<{ ok: true }>(`/api/v1/admin/imports/${id}`, { body: { action: "discard" } }),
 };
 

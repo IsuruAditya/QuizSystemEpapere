@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { db, tx, type Tx } from "../db";
 import { AppError } from "../http/app-error";
 import { audit } from "../platform/audit";
@@ -27,6 +28,38 @@ export async function validateQuestion(t: Tx, q: QuestionInput): Promise<string[
   return issues.filter((i) => i.severity === "warning").map((i) => i.message);
 }
 
+/** Option rows of a version (shared by single and bulk inserts so both store options identically). */
+function optionRows(q: QuestionInput) {
+  return q.options.map((o, i) => ({ position: i, text: o.text?.trim() ? o.text : null, mediaId: o.mediaId ?? null, isCorrect: i === q.correctIndex }));
+}
+
+/**
+ * Insert many NEW bank questions (version 1 + options) in 3 statements, whatever the count. Used by
+ * CSV commits: one INSERT per question costs a network round trip each, which on a distant database
+ * (~0.2–0.4 s) made a 64-question commit exceed the transaction timeout. IDs are generated here so the
+ * rows can be linked without reading them back. Returns version IDs in input order. Caller validated.
+ */
+export async function insertNewQuestions(t: Tx, items: readonly { externalId: string | null; input: QuestionInput }[], actorId: string): Promise<string[]> {
+  const rows = items.map((it) => ({ ...it, questionId: randomUUID(), versionId: randomUUID() }));
+  await t.question.createMany({ data: rows.map((r) => ({ id: r.questionId, createdById: actorId, externalId: r.externalId })) });
+  await t.questionVersion.createMany({
+    data: rows.map((r) => ({
+      id: r.versionId,
+      questionId: r.questionId,
+      versionNo: 1,
+      stem: r.input.stem,
+      stemMediaId: r.input.stemMediaId ?? null,
+      explanation: r.input.explanation ?? null,
+      marks: r.input.marks,
+      topic: r.input.topic ?? null,
+      difficulty: r.input.difficulty ?? null,
+      createdById: actorId,
+    })),
+  });
+  await t.questionOption.createMany({ data: rows.flatMap((r) => optionRows(r.input).map((o) => ({ ...o, questionVersionId: r.versionId }))) });
+  return rows.map((r) => r.versionId);
+}
+
 /** Insert a question version + its four options. Caller validated. */
 export async function insertVersion(t: Tx, questionId: string, versionNo: number, q: QuestionInput, actorId: string): Promise<string> {
   const v = await t.questionVersion.create({
@@ -40,9 +73,7 @@ export async function insertVersion(t: Tx, questionId: string, versionNo: number
       topic: q.topic ?? null,
       difficulty: q.difficulty ?? null,
       createdById: actorId,
-      options: {
-        create: q.options.map((o, i) => ({ position: i, text: o.text?.trim() ? o.text : null, mediaId: o.mediaId ?? null, isCorrect: i === q.correctIndex })),
-      },
+      options: { create: optionRows(q) },
     },
     select: { id: true },
   });

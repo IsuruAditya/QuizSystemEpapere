@@ -51,7 +51,13 @@ export function ImportWorkspace({
   const dirty = Object.keys(edits).length > 0 || removed.size > 0;
 
   // One mutation runner for the sequential workspace steps (upload, revalidate, commit, discard).
-  const op = useMutation((step: () => Promise<void>) => step());
+  const op = useMutation((step: () => Promise<void>) => step(), {
+    // Steps are safe to repeat (commit is all-or-nothing and idempotent), so say so instead of a generic error.
+    describe: (e) =>
+      e.code === "NETWORK"
+        ? "The server did not answer in time or the connection dropped. Nothing was half-saved: reload this page to see the current state, then try again."
+        : null,
+  });
   const run = (step: () => Promise<void>) => op.run(step);
   const busy = op.busy;
 

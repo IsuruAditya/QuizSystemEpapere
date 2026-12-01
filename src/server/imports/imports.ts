@@ -7,7 +7,7 @@ import { AppError } from "../http/app-error";
 import { audit } from "../platform/audit";
 import { hit } from "../platform/rate-limit";
 import type { Actor } from "../auth/actor";
-import { insertVersion, mediaFacts } from "../authoring/questions";
+import { insertNewQuestions, mediaFacts } from "../authoring/questions";
 import { resolveImageNames, type ImageNameDeps } from "./image-names";
 import { defaultImageUrlDeps, resolveImageUrls, type ImageUrlDeps } from "./image-urls";
 import { parseQuestionCsv, validateStagedRows, type RowIssue, type StagedRow } from "./question-csv";
@@ -188,14 +188,11 @@ export async function commitImport(actor: Actor, importId: string, opts: { allow
         throw new AppError("VALIDATION_ERROR", "Fix all errors before committing.", { errorCount: errors.length });
 
       const existing = await t.examDraftItem.aggregate({ where: { examId }, _max: { position: true } });
-      let pos = (existing._max.position ?? -1) + 1;
-      const versionIds: string[] = [];
-      for (const v of validated) {
-        const q = await t.question.create({ data: { createdById: actor.userId, externalId: v.externalId }, select: { id: true } });
-        const vid = await insertVersion(t, q.id, 1, v.input!, actor.userId);
-        await t.examDraftItem.create({ data: { examId, position: pos++, questionVersionId: vid } });
-        versionIds.push(vid);
-      }
+      const start = (existing._max.position ?? -1) + 1;
+      // Bulk inserts: a constant number of round trips however many rows (a 64-row commit timed out
+      // with one INSERT per row against a distant database).
+      const versionIds = await insertNewQuestions(t, validated.map((v) => ({ externalId: v.externalId, input: v.input! })), actor.userId);
+      await t.examDraftItem.createMany({ data: versionIds.map((questionVersionId, i) => ({ examId, position: start + i, questionVersionId })) });
       const res = { questionVersionIds: versionIds };
       await t.importJob.update({ where: { id: importId }, data: { status: "COMMITTED", committedAt: new Date(), result: toJson(res) } });
       await audit({ actorId: actor.userId, action: "import.committed", targetType: "import_job", targetId: importId, detail: { examId, questions: versionIds.length }, requestId }, t);
