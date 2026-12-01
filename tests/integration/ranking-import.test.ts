@@ -11,6 +11,8 @@ import { defaultImageUrlDeps } from "@/server/imports/image-urls";
 import { createExam, defaultSettings, publishExam } from "@/server/authoring/exams";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
+import { uploadMedia } from "@/server/media/media";
 import { answersFor, makeAdmin, makeExam, makeStudent, mid, PASSWORD, seedCatalog, truncateAll, type ExamFx } from "./fixtures";
 import type { Actor } from "@/server/auth/actor";
 
@@ -251,7 +253,7 @@ describe("CSV import workflow (§19.2, §19.3)", () => {
     const header = "external_id,type,question_text,option_a,option_b,option_c,option_d,correct_option,marks,explanation,topic,difficulty,question_image_ref,option_a_image_ref,option_b_image_ref,option_c_image_ref,option_d_image_ref";
     const csv = [header, `G1,,Find angle x,30,45,60,90,B,2,,,,${good},,,,`, `G2,,Same figure,1,2,3,4,A,1,,,,${good},,,,`, `G3,,Bad image,1,2,3,4,A,1,,,,${svg},,,,`, `G4,,Blocked host,1,2,3,4,A,1,,,,https://evil.example.net/a.png,,,,`].join("\n");
 
-    const staged = await stageImport(admin, { name: "urls.csv", bytes: new TextEncoder().encode(csv) }, e.id, "t", urlDeps);
+    const staged = await stageImport(admin, { name: "urls.csv", bytes: new TextEncoder().encode(csv) }, e.id, "t", { urlDeps });
     expect(fetched.sort()).toEqual([svg, good].sort()); // each allowed URL once; blocked host never fetched
     const mediaId = staged.rows.find((r) => r.rowNumber === 2)!.question_image_ref;
     expect(mediaId).toMatch(/^[0-9a-f-]{36}$/);
@@ -266,12 +268,69 @@ describe("CSV import workflow (§19.2, §19.3)", () => {
 
     // Remove the bad rows; revalidation does not download again (cells already hold the media ID).
     fetched.length = 0;
-    const fixed = await editAndRevalidate(admin, staged.id, { rows: [], removeRowNumbers: [4, 5] }, "t", urlDeps);
+    const fixed = await editAndRevalidate(admin, staged.id, { rows: [], removeRowNumbers: [4, 5] }, "t", { urlDeps });
     expect(fixed.errorCount).toBe(0);
     expect(fetched).toEqual([]);
     const done = await commitImport(admin, staged.id, { allowDuplicate: false }, "t");
     const versions = await db.questionVersion.findMany({ where: { id: { in: done.questionVersionIds } }, select: { stemMediaId: true } });
     expect(versions.map((v) => v.stemMediaId)).toEqual([mediaId, mediaId]);
+  });
+
+  it("image file names (ADR-011): ZIP images first, unique library name next, missing names reported; identical uploads reused", async () => {
+    const e = await draftExam();
+    // Minimal valid PNGs of different sizes (different bytes → different records).
+    const png = (w: number, h: number) => {
+      const chunk = (type: string, data: Buffer) => {
+        const t = Buffer.from(type);
+        const len = Buffer.alloc(4);
+        len.writeUInt32BE(data.length);
+        const crc = Buffer.alloc(4);
+        crc.writeUInt32BE(zlib.crc32(Buffer.concat([t, data])));
+        return Buffer.concat([len, t, data, crc]);
+      };
+      const ihdr = Buffer.alloc(13);
+      ihdr.writeUInt32BE(w, 0);
+      ihdr.writeUInt32BE(h, 4);
+      ihdr.set([8, 2, 0, 0, 0], 8);
+      const raw = Buffer.alloc((w * 3 + 1) * h);
+      return new Uint8Array(Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]));
+    };
+    const zipImage = await uploadMedia(admin, { kind: "QUESTION_IMAGE", bytes: png(3, 2), originalName: "parallelogram.png", altText: null }, "t");
+    const again = await uploadMedia(admin, { kind: "QUESTION_IMAGE", bytes: png(3, 2), originalName: "parallelogram.png", altText: null }, "t");
+    expect(again.id).toBe(zipImage.id); // same ZIP uploaded twice → no duplicate
+    const library = await uploadMedia(admin, { kind: "QUESTION_IMAGE", bytes: png(4, 4), originalName: "Pole.png", altText: null }, "t");
+
+    const header = "external_id,type,question_text,option_a,option_b,option_c,option_d,correct_option,marks,explanation,topic,difficulty,question_image_ref,option_a_image_ref,option_b_image_ref,option_c_image_ref,option_d_image_ref";
+    const csv = [
+      header,
+      `N1,single_choice,Area of ABCD?,392,196,784,42,A,2,,,,images/parallelogram.png,,,,`,
+      `N2,single_choice,Height of the pole?,8,4,16,6,A,3,,,,images/pole.png,,,,`,
+      `N3,single_choice,Which route?,A,B,C,D,A,2,,,,images/routes.png,,,,`,
+    ].join("\n");
+    const staged = await stageImport(admin, { name: "named.csv", bytes: new TextEncoder().encode(csv) }, e.id, "t", { uploadedImages: new Map([["parallelogram.png", zipImage.id]]) });
+    const ref = (n: number) => staged.rows.find((r) => r.rowNumber === n)!.question_image_ref;
+    expect(ref(2)).toBe(zipImage.id);
+    expect(ref(3)).toBe(library.id);
+    expect(ref(4)).toBe("images/routes.png");
+    expect(staged.report.rowIssues.find((i) => i.rowNumber === 4)?.message).toMatch(/no image named "routes\.png" was uploaded/);
+    expect(staged.errorCount).toBe(1);
+
+    // Upload the missing image later under Media, then revalidate: the library name now matches.
+    const routes = await uploadMedia(admin, { kind: "QUESTION_IMAGE", bytes: png(5, 3), originalName: "routes.png", altText: null }, "t");
+    const fixed = await editAndRevalidate(admin, staged.id, { rows: [], removeRowNumbers: [] }, "t");
+    expect(fixed.errorCount).toBe(0);
+    const done = await commitImport(admin, staged.id, { allowDuplicate: false }, "t");
+    const versions = await db.questionVersion.findMany({ where: { id: { in: done.questionVersionIds } }, select: { stemMediaId: true } });
+    expect(versions.map((v) => v.stemMediaId).sort()).toEqual([zipImage.id, library.id, routes.id].sort());
+  });
+
+  it("an images map from the browser cannot smuggle in something that is not a question image", async () => {
+    const e = await draftExam();
+    const header = "external_id,type,question_text,option_a,option_b,option_c,option_d,correct_option,marks,explanation,topic,difficulty,question_image_ref,option_a_image_ref,option_b_image_ref,option_c_image_ref,option_d_image_ref";
+    const fake = "33333333-3333-4333-8333-333333333333";
+    const staged = await stageImport(admin, { name: "x.csv", bytes: new TextEncoder().encode(`${header}\nS1,,Q,1,2,3,4,A,1,,,,images/x.png,,,,`) }, e.id, "t", { uploadedImages: new Map([["x.png", fake]]) });
+    expect(staged.errorCount).toBe(1); // the ID is put in the cell, but validation finds no such question image
+    await expect(commitImport(admin, staged.id, { allowDuplicate: false }, "t")).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 
   it("image URLs stay switched off without an allowlist (default)", async () => {

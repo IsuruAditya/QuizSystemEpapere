@@ -3,6 +3,7 @@ import { ClientForm } from "../ui/client-form";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { importsApi } from "@/lib/api/admin";
+import { extractZipImages, uploadZipImages, ZipImagesError } from "@/lib/zip-images";
 import { useMutation } from "@/lib/use-mutation";
 import { Alert, Badge, Button, Card, Input } from "../ui";
 
@@ -20,13 +21,27 @@ export interface ImportState {
   warningCount: number;
 }
 
-export function ImportWorkspace({ examId, maxKb, initial, imageUrlHosts }: { examId: string; maxKb: number; initial: ImportState | null; imageUrlHosts: readonly string[] }) {
+export function ImportWorkspace({
+  examId,
+  maxKb,
+  maxImageBytes,
+  initial,
+  imageUrlHosts,
+}: {
+  examId: string;
+  maxKb: number;
+  maxImageBytes: number;
+  initial: ImportState | null;
+  imageUrlHosts: readonly string[];
+}) {
   const router = useRouter();
   const [job, setJob] = useState<ImportState | null>(initial);
   const [edits, setEdits] = useState<Record<number, Row>>({});
   const [removed, setRemoved] = useState<Set<number>>(new Set());
   const [done, setDone] = useState<string | null>(null);
   const [onlyProblems, setOnlyProblems] = useState(true);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [zipReport, setZipReport] = useState<{ uploaded: number; failed: { name: string; reason: string }[]; skipped: string[] } | null>(null);
 
   const issuesByRow = useMemo(() => {
     const m = new Map<number, Issue[]>();
@@ -43,12 +58,14 @@ export function ImportWorkspace({ examId, maxKb, initial, imageUrlHosts }: { exa
   return (
     <div className="space-y-4">
       <Card>
-        <h2 className="font-bold">1. Choose a CSV file</h2>
+        <h2 className="font-bold">1. Choose a CSV file (and its images)</h2>
         <p className="mt-1 text-sm text-muted">
           UTF-8 CSV, up to {maxKb} KB. Single-choice questions with four options. Image cells take a media ID from the Media page
           {imageUrlHosts.length > 0
             ? ` or an https:// image URL from: ${imageUrlHosts.join(", ")} (copied privately during import; image-only options still need alt text under Media).`
             : " (image URLs are switched off)."}{" "}
+          If the CSV names image files (for example <code>images/parallelogram.png</code>), add a ZIP with those images: they are uploaded as private
+          question images and matched by file name (folders are ignored).{" "}
           <a className="underline" href="/api/v1/admin/templates/questions-template.csv">Template</a> ·{" "}
           <a className="underline" href="/api/v1/admin/templates/questions-example.csv">Example (Sinhala + English)</a>
         </p>
@@ -56,24 +73,68 @@ export function ImportWorkspace({ examId, maxKb, initial, imageUrlHosts }: { exa
           className="mt-3 flex flex-wrap items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            const fd = new FormData(e.currentTarget);
+            const form = e.currentTarget;
+            const fd = new FormData(form);
             fd.set("examId", examId);
+            // The ZIP input has no name: it is read here and never sent as a whole (ADR-011).
+            const zip = (form.elements.namedItem("images-zip") as HTMLInputElement | null)?.files?.[0];
+            setZipReport(null);
             void run(async () => {
-              const r = await importsApi.upload<ImportState>(fd);
+              try {
+                if (zip) {
+                  setProgress("Reading the images ZIP…");
+                  let extracted;
+                  try {
+                    extracted = await extractZipImages(zip, maxImageBytes);
+                  } catch (err) {
+                    op.setError(err instanceof ZipImagesError ? err.message : "The images ZIP could not be read.");
+                    return;
+                  }
+                  const up = await uploadZipImages(extracted.images, (n, total) => setProgress(`Uploading images ${n} of ${total}…`));
+                  fd.set("images", JSON.stringify(up.uploaded));
+                  setZipReport({
+                    uploaded: Object.keys(up.uploaded).length,
+                    failed: up.failed,
+                    skipped: [...extracted.tooLarge.map((n) => `${n} (larger than ${Math.round(maxImageBytes / 1024)} KB)`), ...extracted.ignored.map((n) => `${n} (not PNG, JPEG or WebP)`)],
+                  });
+                }
+                setProgress("Checking the CSV…");
+                const r = await importsApi.upload<ImportState>(fd);
               setJob(r);
               setEdits({});
               setRemoved(new Set());
               setDone(null);
               router.replace(`/admin/exams/${examId}/import?importId=${r.id}`);
+              } finally {
+                setProgress(null);
+              }
             });
           }}
         >
-          <label htmlFor="file" className="sr-only">CSV file</label>
+          <label htmlFor="file" className="text-sm font-semibold">
+            CSV file
+          </label>
           <input id="file" name="file" type="file" accept=".csv,text/csv" required className="min-h-11 text-sm" />
+          <label htmlFor="images-zip" className="text-sm font-semibold">
+            Images ZIP (optional)
+          </label>
+          <input id="images-zip" type="file" accept=".zip,application/zip" className="min-h-11 text-sm" />
           <Button type="submit" disabled={busy}>
-            {busy ? "Checking…" : "Upload and validate"}
+            {busy ? "Working…" : "Upload and validate"}
           </Button>
         </ClientForm>
+        {progress && (
+          <p className="mt-2 text-sm text-muted" role="status" aria-live="polite">
+            {progress}
+          </p>
+        )}
+        {zipReport && (
+          <Alert kind={zipReport.failed.length ? "warn" : "ok"} live>
+            {zipReport.uploaded} image{zipReport.uploaded === 1 ? "" : "s"} from the ZIP uploaded (identical images already in the Media library are reused).
+            {zipReport.failed.length > 0 && <> Not uploaded: {zipReport.failed.map((f) => `${f.name} (${f.reason})`).join("; ")}.</>}
+            {zipReport.skipped.length > 0 && <> Skipped: {zipReport.skipped.join("; ")}.</>}
+          </Alert>
+        )}
       </Card>
       {op.error && <Alert kind="danger">{op.error}</Alert>}
       {done && <Alert kind="ok" live>{done}</Alert>}

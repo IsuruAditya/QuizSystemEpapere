@@ -121,8 +121,8 @@ export const cellKey = (rowNumber: number, column: Column) => `${rowNumber}:${co
 
 /**
  * Validate staged rows (also after admin edits). Invalid rows are reported, never dropped.
- * `refErrors` carries download failures for image-URL cells (keyed by cellKey); a URL that is still in
- * a cell after the URL step either failed (message from refErrors) or URLs are switched off.
+ * `refErrors` carries complete messages for image cells that the file-name and URL steps could not
+ * turn into media IDs (keyed by cellKey). A URL left in a cell without a message means URLs are off.
  */
 export function validateStagedRows(rows: readonly StagedRow[], media: ReadonlyMap<string, MediaFact>, refErrors: ReadonlyMap<string, string> = new Map()): ValidatedRow[] {
   const counts = new Map<string, number>();
@@ -149,7 +149,7 @@ export function validateStagedRows(rows: readonly StagedRow[], media: ReadonlyMa
       if (!v) return null;
       if (!UUID.test(v)) {
         const reason = refErrors.get(cellKey(r.rowNumber, col));
-        if (reason) add(col, `Image URL could not be imported: ${reason}`);
+        if (reason) add(col, reason);
         else if (looksLikeUrl(v)) add(col, "Image URLs are switched off. Use a media ID from the Media library, or ask the system administrator to allow the image website (MEDIA_URL_IMPORT_HOSTS).");
         else add(col, "Image reference must be a media ID from the Media library or an https:// image URL.");
         return null;

@@ -70,7 +70,7 @@ export async function resolveImageUrls(rows: readonly StagedRow[], deps: ImageUr
       const res = looksLikeUrl(v) ? results.get(v) : undefined;
       if (!res) continue;
       if ("mediaId" in res) row[c] = res.mediaId;
-      else refErrors.set(cellKey(row.rowNumber, c), res.error);
+      else refErrors.set(cellKey(row.rowNumber, c), `Image URL could not be imported: ${res.error}`);
     }
     return row;
   });

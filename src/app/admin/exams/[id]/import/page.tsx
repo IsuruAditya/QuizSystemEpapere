@@ -22,6 +22,7 @@ export default async function ImportPage({ params, searchParams }: { params: Pro
         <ImportWorkspace
           examId={id}
           maxKb={Math.round(env().IMPORT_MAX_BYTES / 1024)}
+          maxImageBytes={env().MEDIA_MAX_BYTES}
           initial={existing && existing.targetExamId === id ? existing : null}
           imageUrlHosts={parseAllowedHosts(env().MEDIA_URL_IMPORT_HOSTS)}
         />

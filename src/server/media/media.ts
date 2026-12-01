@@ -6,6 +6,7 @@ import { AppError } from "../http/app-error";
 import { audit } from "../platform/audit";
 import type { Actor } from "../auth/actor";
 import { checkImage } from "./image-check";
+import { cleanFileName } from "./file-names";
 import { mediaStore, type MediaStore } from "./storage";
 
 export type MediaKind = "TEACHER_PHOTO" | "EXAM_COVER" | "QUESTION_IMAGE";
@@ -23,9 +24,15 @@ export interface UploadInput {
   sourceUrl?: string;
 }
 
+const MEDIA_SELECT = { id: true, kind: true, width: true, height: true, altText: true, contentType: true, byteSize: true } as const;
+
 export async function uploadMedia(actor: Actor, input: UploadInput, requestId: string, store: MediaStore = mediaStore()) {
   const c = checkImage(input.bytes, env().MEDIA_MAX_BYTES);
   if (!c.ok) throw new AppError("UNSUPPORTED_MEDIA", c.message);
+  const sha256 = createHash("sha256").update(input.bytes).digest("hex");
+  // Re-uploading identical bytes (e.g. the same images ZIP twice) reuses the existing record.
+  const existing = await db.media.findFirst({ where: { kind: input.kind, sha256 }, orderBy: { createdAt: "asc" }, select: MEDIA_SELECT });
+  if (existing) return existing;
   const id = randomUUID();
   const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[c.type];
   const key = `media/${input.kind.toLowerCase()}/${id}.${ext}`;
@@ -38,13 +45,13 @@ export async function uploadMedia(actor: Actor, input: UploadInput, requestId: s
       byteSize: input.bytes.byteLength,
       width: c.width,
       height: c.height,
-      sha256: createHash("sha256").update(input.bytes).digest("hex"),
+      sha256,
       storageKey: key,
       altText: input.altText?.trim() || null,
-      originalName: input.originalName.replace(/[^\p{L}\p{N} ._-]/gu, "").slice(0, 120) || null,
+      originalName: cleanFileName(input.originalName) || null,
       uploadedById: actor.userId,
     },
-    select: { id: true, kind: true, width: true, height: true, altText: true, contentType: true, byteSize: true },
+    select: MEDIA_SELECT,
   });
   const detail = input.sourceUrl ? { kind: input.kind, sourceUrl: input.sourceUrl } : { kind: input.kind };
   await audit({ actorId: actor.userId, action: "media.uploaded", targetType: "media", targetId: id, detail, requestId });
