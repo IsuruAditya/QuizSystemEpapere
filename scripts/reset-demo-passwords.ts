@@ -1,5 +1,5 @@
 /**
- * Give the seeded DEMO students EP90001–EP90003 a known password (beta/testing convenience).
+ * Give every seeded DEMO student (scripts/demo-students.ts, all grades) a known password (beta/testing convenience).
  *   1. In .env: SEED_STUDENT_PASSWORD=<at least 8 characters>   (uncommented, file saved)
  *   2. npm run dev:reset-demo-passwords
  *
@@ -10,7 +10,9 @@
  * writes an audit event. Prints the database host and account IDs only, never the password.
  * Real students: use Admin → Students → Reset password.
  */
-const DEMO = ["EP90001", "EP90002", "EP90003"];
+import { DEMO_STUDENT_IDS } from "./demo-students";
+
+const DEMO = DEMO_STUDENT_IDS;
 
 async function main() {
   const appEnv = process.env.APP_ENV ?? "local";

@@ -2,12 +2,14 @@
  * LOCAL DEVELOPMENT ONLY: give the demo accounts known passwords so you can sign in and test.
  *   npm run dev:credentials
  * Refuses unless APP_ENV is local/test AND DATABASE_URL points at localhost/127.0.0.1.
- * Creates `admin.local` if missing; resets EP90001–EP90003 (created by `npm run db:seed`).
+ * Creates `admin.local` if missing; resets every demo student (scripts/demo-students.ts, created by `npm run db:seed`).
  * Never use these passwords anywhere else.
  */
 const ADMIN = { username: "admin.local", password: "Admin-Local-1" };
 const STUDENT_PASSWORD = "Student-Local-1";
-const STUDENTS = ["EP90001", "EP90002", "EP90003"];
+import { DEMO_STUDENT_IDS } from "./demo-students";
+
+const STUDENTS = DEMO_STUDENT_IDS;
 
 async function main() {
   const appEnv = process.env.APP_ENV ?? "local";

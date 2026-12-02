@@ -3,7 +3,8 @@
  *
  * Creates: grades 6–11; Mathematics, Science, Sinhala, ICT; a clearly labelled placeholder teacher
  * (no photo — upload a real one under Media); two DEMO exams for grade 9 with known answer keys
- * (they do not reproduce any real paper); demo students EP90001–EP90003.
+ * (they do not reproduce any real paper); demo students for every grade (scripts/demo-students.ts:
+ * EP90001–EP90003 in grade 9, two per other grade such as EP90601).
  *
  * Demo student password: SEED_STUDENT_PASSWORD env var, or a random one printed once.
  *
@@ -12,6 +13,7 @@
  * DEMO-PRACTICE (3 questions, 1 mark each). Keys: C, A, B.
  */
 import { randomBytes } from "node:crypto";
+import { DEMO_STUDENTS } from "./demo-students";
 
 const RANKED = [
   { ext: "DEMO-M1", stem: "What is $12 \\times 5$?", options: ["50", "60", "65", "70"], correct: 1, marks: 1, explanation: "$12 \\times 5 = 60$." },
@@ -99,16 +101,17 @@ async function main() {
 
   const pw = process.env.SEED_STUDENT_PASSWORD ?? randomBytes(9).toString("base64url");
   const created: string[] = [];
-  for (const [ep, name, display] of [["EP90001", "Demo Student One", "Kasun"], ["EP90002", "Demo Student Two", "Dilini"], ["EP90003", "Demo Student Three", "Ravindu"]] as const) {
-    if (await db.studentProfile.findUnique({ where: { epId: ep } })) continue;
+  for (const s of DEMO_STUDENTS) {
+    if (await db.studentProfile.findUnique({ where: { epId: s.epId } })) continue;
     await db.$transaction(async (t) => {
-      const id = await insertCredentialUser(t, { username: ep, name, role: "STUDENT", password: pw, mustChangePassword: false });
-      await t.studentProfile.create({ data: { userId: id, epId: ep, fullName: name, displayName: display, gradeId: grades[9]!, whatsappE164: "+94771234567" } });
+      const id = await insertCredentialUser(t, { username: s.epId, name: s.fullName, role: "STUDENT", password: pw, mustChangePassword: false });
+      await t.studentProfile.create({ data: { userId: id, epId: s.epId, fullName: s.fullName, displayName: s.displayName, gradeId: grades[s.grade]!, whatsappE164: "+94771234567" } });
     });
-    created.push(ep);
+    created.push(`${s.epId} (grade ${s.grade})`);
   }
   console.log(`Seeded. Demo exams: /exams/${rankedSlug} and /exams/${practiceSlug}`);
   if (created.length) console.log(`Demo students ${created.join(", ")} — password: ${process.env.SEED_STUDENT_PASSWORD ? "(from SEED_STUDENT_PASSWORD)" : pw}`);
+  if (created.length && !process.env.SEED_STUDENT_PASSWORD) console.log("Tip: set SEED_STUDENT_PASSWORD and run `npm run dev:reset-demo-passwords` to give every demo student the same known password.");
   await db.$disconnect();
 }
 

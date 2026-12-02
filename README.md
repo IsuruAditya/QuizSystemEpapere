@@ -27,7 +27,7 @@ cp .env.example .env            # then set BETTER_AUTH_SECRET and CRON_SECRET (s
 npm run db:local:start          # terminal 1: PostgreSQL on 127.0.0.1:54329 (dbs epapere_dev, epapere_test); keep running
 npx prisma migrate deploy       # terminal 2
 npm run admin:bootstrap -- --username admin.yourname --name "Your Name"   # prints a one-time password
-npm run db:seed                 # optional NON-PRODUCTION demo data (two labelled demo exams, students EP90001–3)
+npm run db:seed                 # optional NON-PRODUCTION demo data (two labelled demo exams, demo students for every grade 6–11: EP90001–3 in grade 9, EP9GG01–02 for other grades, e.g. EP90601)
 npm run dev                     # http://localhost:3000
 ```
 
@@ -48,8 +48,8 @@ The database runs in UTC (enforced by migration `20261120000200_utc_timezone`). 
 | `npm run load:prepare` + `k6 run load/k6/scenarios.js` | Capacity harness on a **staging** database ([docs/load-test-report.md](docs/load-test-report.md)) |
 | `npm audit --omit=dev --audit-level=high` | Dependency review (CI also runs gitleaks and CodeQL) |
 | `npm run db:migrate:node` | Apply migrations through the Node driver when Prisma's engine cannot connect (records them in Prisma's format; [deployment.md](docs/deployment.md) §7) |
-| `npm run dev:credentials` | Local database only: known passwords for `admin.local` and EP90001–3 |
-| `npm run dev:reset-demo-passwords` | Set the seeded demo students EP90001–3 to `SEED_STUDENT_PASSWORD` (any database except production; demo accounts only) |
+| `npm run dev:credentials` | Local database only: known passwords for `admin.local` and all demo students |
+| `npm run dev:reset-demo-passwords` | Set all seeded demo students (every grade) to `SEED_STUDENT_PASSWORD` (any database except production; demo accounts only) |
 | `node scripts/run-logged.mjs <name>.log <command>` | Run a command and save its output to `logs/<name>.log` (git-ignored) with an `EXIT=` marker |
 
 ## Where things are
