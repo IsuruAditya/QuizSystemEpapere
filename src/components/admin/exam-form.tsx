@@ -96,8 +96,8 @@ export function ExamForm({ examId, initial, grades, subjects, teachers, covers, 
             ))}
           </Select>
         </Field>
-        <Field id="teacherId" label="Teacher (photo shown on the exam page)">
-          <Select id="teacherId" value={v.teacherId ?? ""} onChange={(e) => set("teacherId", e.target.value || null)}>
+        <Field id="teacherId" label="Teacher (photo shown on the exam page)" hint="Teachers and their photos are set in Settings → Teachers (upload the photo under Media with the type “Teacher photo”).">
+          <Select id="teacherId" aria-describedby="teacherId-hint" value={v.teacherId ?? ""} onChange={(e) => set("teacherId", e.target.value || null)}>
             <option value="">None</option>
             {teachers.map((s) => (
               <option key={s.id} value={s.id}>
@@ -106,8 +106,12 @@ export function ExamForm({ examId, initial, grades, subjects, teachers, covers, 
             ))}
           </Select>
         </Field>
-        <Field id="coverMediaId" label="Cover image (optional)">
-          <Select id="coverMediaId" value={v.coverMediaId ?? ""} onChange={(e) => set("coverMediaId", e.target.value || null)}>
+        <Field
+          id="coverMediaId"
+          label="Cover image (optional)"
+          hint={covers.length ? "Images uploaded under Media with the type “Exam cover”. Reload this page after uploading a new one." : "No exam covers yet: upload one under Media with the type “Exam cover”, then reload this page."}
+        >
+          <Select id="coverMediaId" aria-describedby="coverMediaId-hint" value={v.coverMediaId ?? ""} onChange={(e) => set("coverMediaId", e.target.value || null)}>
             <option value="">None</option>
             {covers.map((s) => (
               <option key={s.id} value={s.id}>

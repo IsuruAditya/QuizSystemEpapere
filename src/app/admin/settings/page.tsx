@@ -12,7 +12,7 @@ export default async function Settings() {
     { key: "active", label: "Active", type: "checkbox" as const },
   ];
   const subjectF = [{ key: "code", label: "Code" }, { key: "nameSi", label: "Sinhala name" }, { key: "nameEn", label: "English name" }, { key: "active", label: "Active", type: "checkbox" as const }];
-  const teacherF = [{ key: "name", label: "Name" }, { key: "bio", label: "Short bio" }, { key: "photoMediaId", label: "Photo (upload under Media)", type: "select" as const, options: photoOpts }, { key: "active", label: "Active", type: "checkbox" as const }];
+  const teacherF = [{ key: "name", label: "Name" }, { key: "bio", label: "Short bio" }, { key: "photoMediaId", label: photoOpts.length ? "Photo (images uploaded under Media as “Teacher photo”)" : "Photo (none yet: upload under Media with the type “Teacher photo”, then reload)", type: "select" as const, options: photoOpts }, { key: "active", label: "Active", type: "checkbox" as const }];
   return (
     <>
       <PageHeader title="Settings" subtitle="Catalog data and branding. Secrets are configured as environment variables, never here." />
