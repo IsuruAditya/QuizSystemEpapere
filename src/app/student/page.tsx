@@ -7,8 +7,13 @@ import { getT, requirePage } from "@/server/http/page";
 import { studentDashboard, type StudentExamCard } from "@/server/catalog/student-exams";
 import { formatColombo, formatDuration } from "@/lib/time";
 import type { T } from "@/lib/i18n/dictionaries";
+import { contentLang } from "@/lib/i18n/dictionaries";
 
-export const metadata: Metadata = { title: "My exams" };
+/** Browser tab title in the student's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return { title: tr("myExams") };
+}
 export const dynamic = "force-dynamic";
 
 function initials(name: string) {
@@ -47,13 +52,18 @@ function ExamCard({ e, lang, tr }: { e: StudentExamCard; lang: "si" | "en"; tr: 
           </div>
           <h3 className="text-base font-bold leading-snug">
             {/* Stretched link: the whole card opens the exam (one tab stop). */}
-            <Link href={`/exams/${e.slug}`} className="after:absolute after:inset-0 after:rounded-2xl after:content-['']">
+            <Link href={`/exams/${e.slug}`} className="after:absolute after:inset-0 after:rounded-2xl after:content-['']" lang={contentLang(e.title)}>
               {e.title}
             </Link>
           </h3>
           <p className="text-sm text-muted">
             {lang === "si" ? e.subjectSi : e.subjectEn}
-            {e.teacherName ? ` · ${e.teacherName}` : ""}
+            {e.teacherName && (
+              <>
+                {" · "}
+                <span lang={contentLang(e.teacherName)}>{e.teacherName}</span>
+              </>
+            )}
           </p>
         </div>
       </div>

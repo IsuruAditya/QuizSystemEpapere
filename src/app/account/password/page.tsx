@@ -25,7 +25,7 @@ export default async function PasswordPage({ searchParams }: { searchParams: Pro
         )}
         <PasswordForm
           next={next}
-          labels={{ current: tr("currentPassword"), next: tr("newPassword"), confirm: tr("confirmPassword"), differ: tr("passwordsDiffer"), save: tr("save"), done: tr("passwordChanged"), error: tr("somethingWrong") }}
+          labels={{ current: tr("currentPassword"), next: tr("newPassword"), confirm: tr("confirmPassword"), differ: tr("passwordsDiffer"), save: tr("save"), done: tr("passwordChanged"), error: tr("somethingWrong"), tooShort: tr("passwordTooShort"), mustDiffer: tr("passwordMustDiffer"), currentWrong: tr("currentPasswordWrong") }}
         />
       </main>
     </>

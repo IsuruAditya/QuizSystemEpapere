@@ -8,6 +8,7 @@ import { Alert, Button, cx } from "../ui";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconClose, IconEraser, IconFlag, IconGrid, IconWifiOff } from "../ui/icons";
 import { Countdown } from "./countdown";
 import { useExamSession } from "./use-exam-session";
+import { contentLang } from "@/lib/i18n/dictionaries";
 
 const LETTERS = ["A", "B", "C", "D"];
 const noop = () => () => {};
@@ -128,7 +129,9 @@ function Runner({ initial, userId, lang }: { initial: AttemptView; userId: strin
             <img src={`/api/v1/media/${initial.exam.teacherPhotoId}`} alt="" width={36} height={36} className="hidden size-9 rounded-full object-cover sm:block" />
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-bold">{initial.exam.title}</p>
+            <p className="truncate text-sm font-bold" lang={contentLang(initial.exam.title)}>
+              {initial.exam.title}
+            </p>
             <SaveStatus status={status} tr={tr} />
           </div>
           {initial.deadlineAt && (

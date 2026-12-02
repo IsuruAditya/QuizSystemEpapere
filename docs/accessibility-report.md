@@ -9,7 +9,7 @@ Target: **WCAG 2.2 Level AA** for student and administrator journeys. This is a 
 | axe-core (wcag2a, 2aa, 21a, 21aa, 22aa); fail on serious/critical | login, student dashboard, exam landing, attempt screen; **light and dark** themes | @axe-core/playwright 4.14 on Chromium 1255, desktop 1280×720 and Pixel 5 (393×851) | **Pass** (no serious/critical violations) |
 | Keyboard operation of answers | attempt screen: Tab to the option group, Space selects, Arrow keys move the selection | Playwright, both viewports | **Pass** |
 | Narrow-screen reflow (no horizontal scroll) | attempt screen with Sinhala text | Pixel 5 viewport | **Pass** |
-| `lang` metadata | `<html lang="si">` by default, `en` after the toggle; admin area marked `lang="en"` | E2E assertion + code | **Pass** |
+| `lang` metadata | `<html lang="si">` by default, `en` after the toggle; admin area marked `lang="en"`. Exam content (titles, instructions, questions, options, explanations, teacher names) carries its own `lang` when it is clearly one language, so screen readers switch voice; mixed text inherits the page language. Tab titles follow the language | `localization.spec.ts` (both languages) + unit tests for `contentLang` | **Pass** |
 | Offline status announced | status region updates text (Sinhala) when offline and again on reconnect | E2E | **Pass** |
 | axe-core on admin screens | Media (list, details, delete dialog), Students (with bulk actions), Question bank, Administrators; light theme, desktop | Playwright `admin-housekeeping.spec.ts` | **Pass** (no serious/critical violations) |
 | Full journey | admin import→publish; student start→save→refresh→submit→result→leaderboard | Playwright desktop | **Pass** (functional; axe not run on every step) |

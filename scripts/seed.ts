@@ -55,6 +55,13 @@ async function main() {
   }
   const actor = { userId: admin.id, role: "ADMIN" as const, username: admin.username ?? "seed", name: "seed", mustChangePassword: false, sessionId: "seed" };
 
+  // Exam content is shown exactly as written, so demo content is written in one language (Sinhala, the
+  // student default). Older seeds used a mixed English + Sinhala sentence: correct it on existing demo exams.
+  const DEMO_INSTRUCTIONS = "එක් එක් ප්‍රශ්නයට නිවැරදි පිළිතුර එකක් පමණක් තෝරන්න. ප්‍රශ්න සියල්ලටම පිළිතුරු සපයන්න.";
+  await db.exam.updateMany({
+    where: { title: { startsWith: "DEMO " }, instructions: "Choose one answer for each question. ප්‍රශ්න සියල්ලටම පිළිතුරු සපයන්න." },
+    data: { instructions: DEMO_INSTRUCTIONS },
+  });
   const mkExam = async (title: string, mode: "RANKED" | "PRACTICE", subject: string, qs: typeof RANKED, durationMinutes: number | null) => {
     const existing = await db.exam.findFirst({ where: { title } });
     if (existing) return existing.slug;
@@ -70,7 +77,7 @@ async function main() {
         ...defaultSettings(mode),
         title,
         description: "DEMO exam created by the seed script. Answer key documented in scripts/seed.ts. Not a real paper.",
-        instructions: "Choose one answer for each question. ප්‍රශ්න සියල්ලටම පිළිතුරු සපයන්න.",
+        instructions: DEMO_INSTRUCTIONS,
         gradeId: grades[9]!,
         subjectId: subjects[subject]!,
         teacherId: teacher.id,

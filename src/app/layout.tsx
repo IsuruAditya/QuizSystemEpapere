@@ -5,11 +5,15 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 import { getT } from "@/server/http/page";
 
-export const metadata: Metadata = {
-  title: { default: "e-Paperé Exams", template: "%s · e-Paperé Exams" },
-  description: "e-Paperé Online Institute exams",
-  robots: { index: false, follow: false },
-};
+/** Title template and description follow the language cookie (Sinhala by default). */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return {
+    title: { default: tr("appName"), template: `%s · ${tr("appName")}` },
+    description: tr("institute"),
+    robots: { index: false, follow: false },
+  };
+}
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: light)", color: "#0F766E" }, { media: "(prefers-color-scheme: dark)", color: "#091312" }] };
 
 /*

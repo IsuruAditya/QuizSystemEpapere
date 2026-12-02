@@ -5,7 +5,11 @@ import { currentActor, getT } from "@/server/http/page";
 import { safeReturnTo } from "@/lib/return-to";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Sign in" };
+/** Browser tab title in the student's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return { title: tr("signIn") };
+}
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ returnTo?: string }> }) {

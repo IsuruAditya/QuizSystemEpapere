@@ -5,7 +5,11 @@ import { getAttemptForStudent } from "@/server/assessment/attempts";
 import { AppError } from "@/server/http/app-error";
 import { ExamRunner } from "@/components/exam/exam-runner";
 
-export const metadata: Metadata = { title: "Exam in progress" };
+/** Browser tab title in the student's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return { title: tr("pageExamInProgress") };
+}
 export const dynamic = "force-dynamic";
 
 export default async function AttemptPage({ params }: { params: Promise<{ id: string }> }) {

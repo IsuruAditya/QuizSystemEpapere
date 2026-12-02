@@ -7,8 +7,13 @@ import { getLeaderboard } from "@/server/results/leaderboard";
 import { examForLeaderboard } from "@/server/results/access";
 import { AppError } from "@/server/http/app-error";
 import { formatElapsed } from "@/server/results/ranking-rules";
+import { contentLang } from "@/lib/i18n/dictionaries";
 
-export const metadata: Metadata = { title: "Leaderboard" };
+/** Browser tab title in the student's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return { title: tr("leaderboard") };
+}
 export const dynamic = "force-dynamic";
 
 const PAGE = 50;
@@ -31,7 +36,7 @@ export default async function LeaderboardPage({ params, searchParams }: { params
     <>
       <AppHeader actor={actor} />
       <main id="main" className="mx-auto max-w-3xl px-3 py-6 sm:px-5">
-        <PageHeader title={tr("leaderboard")} subtitle={exam.title} />
+        <PageHeader title={tr("leaderboard")} subtitle={<span lang={contentLang(exam.title)}>{exam.title}</span>} />
         <Alert kind={lb.status.state === "FINAL" ? "ok" : "info"} className="mb-3">
           {lb.status.state === "FINAL" ? tr("final") : tr("provisional")}
         </Alert>

@@ -1,5 +1,6 @@
 import katex from "katex";
 import { Fragment } from "react";
+import { contentLang } from "@/lib/i18n/dictionaries";
 
 /**
  * Renders untrusted text with inline `$…$` / display `$$…$$` math via KaTeX (trust:false, no macros,
@@ -21,11 +22,12 @@ function renderMath(src: string, display: boolean): string {
   });
 }
 
+/** Exam content is shown exactly as written; `lang` marks its language for screen readers (contentLang). */
 export function MathText({ text, className }: { text: string | null | undefined; className?: string }) {
   if (!text) return null;
   const parts = text.split(MATH);
   return (
-    <span className={className} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+    <span className={className} lang={contentLang(text)} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
       {parts.map((p, i) => {
         if (p.startsWith("$$") && p.endsWith("$$") && p.length > 4)
           return <span key={i} className="block" dangerouslySetInnerHTML={{ __html: renderMath(p.slice(2, -2), true) }} />;

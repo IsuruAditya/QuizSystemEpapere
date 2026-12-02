@@ -165,6 +165,13 @@ const en = {
   answeredLabel: "Answered",
   unansweredLabel: "Unanswered",
   receivedLabel: "Received",
+  pageExam: "Exam",
+  pageExamInProgress: "Exam in progress",
+  pageResult: "Result",
+  passwordTooShort: "The new password must be at least 8 characters.",
+  passwordMustDiffer: "Choose a new password that is different from the current one.",
+  currentPasswordWrong: "The current password is incorrect.",
+  errorTitle: "Something went wrong.",
 } as const;
 
 export type Dict = { [K in keyof typeof en]: string };
@@ -330,6 +337,13 @@ const si: Dict = {
   answeredLabel: "පිළිතුරු දුන්",
   unansweredLabel: "පිළිතුරු නොදුන්",
   receivedLabel: "ලැබුණු වේලාව",
+  pageExam: "විභාගය",
+  pageExamInProgress: "විභාගය සිදු වෙමින්",
+  pageResult: "ප්‍රතිඵලය",
+  passwordTooShort: "නව මුරපදයේ අවම වශයෙන් අක්ෂර 8ක් තිබිය යුතුය.",
+  passwordMustDiffer: "වත්මන් මුරපදයට වඩා වෙනස් නව මුරපදයක් තෝරන්න.",
+  currentPasswordWrong: "වත්මන් මුරපදය වැරදියි.",
+  errorTitle: "යම් දෝෂයක් සිදු විය.",
 };
 
 export const dictionaries: Record<Lang, Dict> = { en, si };
@@ -343,3 +357,18 @@ export function t(lang: Lang) {
   return (key: keyof Dict, vars?: Record<string, string | number>) => format(d[key], vars);
 }
 export type T = ReturnType<typeof t>;
+
+/**
+ * Language of a piece of exam content, for the `lang` attribute (screen readers pick the voice from it).
+ * Math between $…$ is ignored. Clearly Sinhala → "si"; Latin letters only → "en"; mixed → undefined
+ * (the element inherits the page language). Content itself is always shown exactly as written.
+ */
+export function contentLang(text: string | null | undefined): Lang | undefined {
+  if (!text) return undefined;
+  const plain = text.replace(/\$\$[\s\S]+?\$\$|\$[^$\n]+?\$/g, " ");
+  const sinhala = /[\u0D80-\u0DFF]/.test(plain);
+  const latinWords = /[A-Za-z]{3,}/.test(plain);
+  if (sinhala && !latinWords) return "si";
+  if (!sinhala && /[A-Za-z]/.test(plain)) return "en";
+  return undefined;
+}

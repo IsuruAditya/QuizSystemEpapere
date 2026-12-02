@@ -9,13 +9,13 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | `npm run check:encoding` | PASS (all files valid UTF-8, no mojibake) |
 | `npm run lint` | PASS (0 problems, `--max-warnings=0`) |
 | `npm run typecheck` | PASS |
-| `npm test` (unit) | **PASS: 127/127** in 8 files (grading, CSV, timing/ranking/release, sync queue, OpenAPI contract, media storage configuration, image-URL import guards, image file names and the images-ZIP reader) |
+| `npm test` (unit) | **PASS: 141/141** in 9 files (dictionary parity and content-language detection, grading, CSV, timing/ranking/release, sync queue, OpenAPI contract, media storage configuration, image-URL import guards, image file names and the images-ZIP reader) |
 | `npm run test:integration` (real PostgreSQL `epapere_test`) | **PASS: 79/79** in 7 files (attempts, ranking/import/regrade/export, security over HTTP handlers, query plans, session settings, timezone) |
 | `npx prisma migrate deploy` on an empty database | PASS (integration global setup resets and migrates every run; dev and E2E databases also migrated) |
 | `npm audit --omit=dev --audit-level=high` | PASS (0 vulnerabilities after overrides; see security.md) |
 | `gitleaks git --config .gitleaks.toml .` (8.24.3, full history) | PASS (2 commits, no leaks; the only default-rule finding is the allowlisted E2E placeholder) |
 | `npm run build` | PASS |
-| `npm run test:e2e` (Playwright, desktop Chromium + Pixel 5) | **PASS: 11/11** (admin housekeeping with axe on Media, Students, Question bank and Administrators; images ZIP import in a real browser under the CSP; full admin→student flow; axe A/AA light and dark on four student screens, two viewports; keyboard; offline recovery). Re-run after the teal UI redesign |
+| `npm run test:e2e` (Playwright, desktop Chromium + Pixel 5) | **PASS: 13/13** (student pages fully in Sinhala and fully in English, content excepted; admin housekeeping with axe on Media, Students, Question bank and Administrators; images ZIP import in a real browser under the CSP; full admin→student flow; axe A/AA light and dark on four student screens, two viewports; keyboard; offline recovery). Re-run after the teal UI redesign |
 | `npm run admin:bootstrap` | PASS (creates the first admin; a second run is refused) |
 | `npm run db:seed` (twice) | PASS (idempotent) |
 | k6 smoke (5 scenarios, 20 users, local) + `load-verify.ts` | PASS (see load-test-report.md). **Not a capacity result** |
@@ -49,6 +49,7 @@ Last full run: **21 Nov 2026**, Windows 11 laptop, Node 24.14.0, embedded Postgr
 | Every image appeared twice in the beta Media library (15 identical pairs) | read-only check of the beta database | the reuse code was correct; the server that handled both uploads ran code from before it. New integration test uploads identical bytes twice **through the HTTP route** and gets one record. The 15 unused copies can now be deleted from the Media page |
 | Media table had two links per row to the same page (thumbnail and name), a duplicate tab stop for keyboard and screen-reader users | new E2E (strict locator) | thumbnail link removed from the tab order and accessibility tree; the name link remains |
 | No way to delete unused images, delete abandoned drafts, archive questions, act on many students, or manage administrators outside the CLI | owner's review against real-world systems | Priority 1 admin features (ADR-012): media library with usage, filters, details, multi-upload and safe bulk delete; draft exam delete; question archive/restore; bulk student actions incl. "all matching the filter"; administrator accounts page. 15 integration tests + 3 E2E |
+| Student portal localisation: tab titles always English; the password page showed English server messages in Sinhala mode; the error page always showed both languages; exam content had no `lang`, so screen readers read English questions with a Sinhala voice; the demo exam instructions were one sentence mixing English and Sinhala | owner's report + browser audit of every student page in both languages | titles from the dictionary (localised app name); password rules checked in the browser and every message from the dictionary; error page reads the language cookie; `contentLang` marks content (shown as written); demo instructions in Sinhala only (the seed corrects existing demo exams). Interface text on all other student pages was already correct in both languages |
 
 ## NOT RUN (and why)
 

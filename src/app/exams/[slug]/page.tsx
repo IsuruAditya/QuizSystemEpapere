@@ -8,8 +8,13 @@ import { getT, requirePage } from "@/server/http/page";
 import { examLanding } from "@/server/catalog/exam-landing";
 import { formatColombo, formatDuration } from "@/lib/time";
 import { StartButton } from "./start-button";
+import { contentLang } from "@/lib/i18n/dictionaries";
 
-export const metadata: Metadata = { title: "Exam" };
+/** Browser tab title in the student's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return { title: tr("pageExam") };
+}
 export const dynamic = "force-dynamic";
 
 export default async function ExamLanding({ params }: { params: Promise<{ slug: string }> }) {
@@ -75,7 +80,7 @@ export default async function ExamLanding({ params }: { params: Promise<{ slug: 
                 <Badge kind="muted">{lang === "si" ? e.subject.nameSi : e.subject.nameEn}</Badge>
                 <Badge kind="muted">{tr("gradeLabel", { grade: e.grade.level })}</Badge>
               </div>
-              <h1 id="exam-title" className="text-2xl font-bold leading-snug sm:text-3xl">
+              <h1 id="exam-title" className="text-2xl font-bold leading-snug sm:text-3xl" lang={contentLang(e.title)}>
                 {e.title}
               </h1>
               {e.description && <MathText text={e.description} className="mt-2 block text-muted" />}
@@ -87,8 +92,14 @@ export default async function ExamLanding({ params }: { params: Promise<{ slug: 
                   ) : null}
                   <div className="min-w-0">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">{tr("teacher")}</p>
-                    <p className="font-bold">{e.teacher.name}</p>
-                    {e.teacher.bio && <p className="text-sm text-muted">{e.teacher.bio}</p>}
+                    <p className="font-bold" lang={contentLang(e.teacher.name)}>
+                      {e.teacher.name}
+                    </p>
+                    {e.teacher.bio && (
+                      <p className="text-sm text-muted" lang={contentLang(e.teacher.bio)}>
+                        {e.teacher.bio}
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

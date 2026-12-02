@@ -9,8 +9,13 @@ import { AppError } from "@/server/http/app-error";
 import { formatColombo } from "@/lib/time";
 import { formatElapsed } from "@/server/results/ranking-rules";
 import { ResultAutoRefresh } from "./auto-refresh";
+import { contentLang } from "@/lib/i18n/dictionaries";
 
-export const metadata: Metadata = { title: "Result" };
+/** Browser tab title in the student's language. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { tr } = await getT();
+  return { title: tr("pageResult") };
+}
 export const dynamic = "force-dynamic";
 
 const LETTERS = ["A", "B", "C", "D"];
@@ -31,7 +36,9 @@ export default async function ResultPage({ params }: { params: Promise<{ id: str
     <>
       <AppHeader actor={actor} />
       <main id="main" className="mx-auto max-w-3xl px-3 py-6 sm:px-5">
-        <p className="text-sm text-muted">{r.exam.title}</p>
+        <p className="text-sm text-muted" lang={contentLang(r.exam.title)}>
+          {r.exam.title}
+        </p>
         <h1 className="text-2xl font-bold">{tr("receiptTitle")}</h1>
         {r.voided && <Alert kind="warn" className="mt-3">{tr("voidedNotice", { reason: r.voidReason ?? "" })}</Alert>}
 

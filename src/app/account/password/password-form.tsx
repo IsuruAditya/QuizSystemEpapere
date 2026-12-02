@@ -6,12 +6,24 @@ import { Alert, Button, Field, Input } from "@/components/ui";
 import { authApi } from "@/lib/api/student";
 import { useMutation } from "@/lib/use-mutation";
 
-export function PasswordForm({ next, labels }: { next: string; labels: Record<"current" | "next" | "confirm" | "differ" | "save" | "done" | "error", string> }) {
+type Labels = Record<"current" | "next" | "confirm" | "differ" | "save" | "done" | "error" | "tooShort" | "mustDiffer" | "currentWrong", string>;
+type Problem = Partial<Record<"currentPassword" | "newPassword" | "confirm", string>>;
+
+/**
+ * Change own password. Every message comes from the dictionary (server messages are English and are
+ * never shown): rules are checked here first, and the only server field error left to map is a wrong
+ * current password.
+ */
+export function PasswordForm({ next, labels }: { next: string; labels: Labels }) {
   const router = useRouter();
-  const m = useMutation(authApi.changePassword, { fallback: labels.error });
-  const [mismatch, setMismatch] = useState(false);
+  const m = useMutation(authApi.changePassword, { describe: () => labels.error });
+  const [local, setLocal] = useState<Problem>({});
   const [done, setDone] = useState(false);
-  const err: Record<string, string> = { ...m.fieldErrors, ...(mismatch ? { confirm: labels.differ } : {}) };
+  const server: Problem = {
+    ...(m.fieldErrors.currentPassword ? { currentPassword: labels.currentWrong } : {}),
+    ...(m.fieldErrors.newPassword ? { newPassword: labels.tooShort } : {}),
+  };
+  const err: Problem = { ...server, ...local };
   return (
     <ClientForm
       className="mt-6 space-y-4"
@@ -19,10 +31,16 @@ export function PasswordForm({ next, labels }: { next: string; labels: Record<"c
       onSubmit={async (e) => {
         e.preventDefault();
         const fd = new FormData(e.currentTarget);
+        const cur = String(fd.get("currentPassword") ?? "");
         const nw = String(fd.get("newPassword") ?? "");
-        setMismatch(nw !== fd.get("confirm"));
-        if (nw !== fd.get("confirm")) return;
-        if (!(await m.run(String(fd.get("currentPassword") ?? ""), nw))) return;
+        const problems: Problem = {};
+        if (nw.length < 8) problems.newPassword = labels.tooShort;
+        else if (nw === cur) problems.newPassword = labels.mustDiffer;
+        if (nw !== fd.get("confirm")) problems.confirm = labels.differ;
+        setLocal(problems);
+        if (Object.keys(problems).length) return;
+        m.reset();
+        if (!(await m.run(cur, nw))) return;
         setDone(true);
         router.replace(next);
         router.refresh();
