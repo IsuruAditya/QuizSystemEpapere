@@ -66,7 +66,8 @@ export interface BulkResult {
 export const examsApi = {
   create: (b: ExamSettingsBody) => api<{ id: string }>("/api/v1/admin/exams", { body: b }),
   update: (id: string, b: ExamSettingsBody) => api<{ ok: true }>(`/api/v1/admin/exams/${id}`, { method: "PUT", body: b }),
-  command: (id: string, c: ExamCommand) => api<{ ok: true; id?: string }>(`/api/v1/admin/exams/${id}/${c}`, { method: "POST" }),
+  // Above the server's 30 s publish transaction, so the browser never gives up while the server is still working.
+  command: (id: string, c: ExamCommand) => api<{ ok: true; id?: string }>(`/api/v1/admin/exams/${id}/${c}`, { method: "POST", timeoutMs: 60_000 }),
   setQuestions: (id: string, questionVersionIds: string[]) => api<{ ok: true }>(`/api/v1/admin/exams/${id}/questions`, { method: "PUT", body: { questionVersionIds } }),
   correctKey: (id: string, b: { reason: string; adminPassword: string; changes: { examQuestionId: string; correctOptionId: string }[] }) =>
     api<{ revisionNo: number }>(`/api/v1/admin/exams/${id}/grading-corrections`, { body: b }),

@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { db, tx } from "../db";
 import { AppError } from "../http/app-error";
@@ -161,14 +161,10 @@ export async function publishExam(actor: Actor, examId: string, requestId: strin
       data: { examId, versionNo: (prev._max.versionNo ?? 0) + 1, totalMarks: total, questionCount: items.length, publishedById: actor.userId },
       select: { id: true },
     });
-    const slots = await Promise.all(
-      items.map((i, idx) =>
-        t.examQuestion.create({
-          data: { examVersionId: version.id, position: idx, questionVersionId: i.questionVersionId, marks: i.questionVersion.marks },
-          select: { id: true, questionVersionId: true, marks: true },
-        }),
-      ),
-    );
+    // One statement for all slots (IDs generated here): inside one transaction the per-row creates
+    // ran one after another, which timed out for a 64–100 question paper on a distant database.
+    const slots = items.map((i, idx) => ({ id: randomUUID(), examVersionId: version.id, position: idx, questionVersionId: i.questionVersionId, marks: i.questionVersion.marks }));
+    await t.examQuestion.createMany({ data: slots });
     const rev = await t.gradingRevision.create({ data: { examVersionId: version.id, revisionNo: 1, reason: "Initial publication", createdById: actor.userId }, select: { id: true } });
     await t.gradingKey.createMany({
       data: slots.map((s, idx) => ({
@@ -184,7 +180,7 @@ export async function publishExam(actor: Actor, examId: string, requestId: strin
     await t.exam.update({ where: { id: examId }, data: { status: "PUBLISHED", currentVersionId: version.id, publishedAt: new Date() } });
     await audit({ actorId: actor.userId, action: "exam.published", targetType: "exam", targetId: examId, detail: { versionId: version.id, questions: items.length, totalMarks: total }, requestId }, t);
     return { versionId: version.id };
-  });
+  }, { timeoutMs: 30_000 });
 }
 
 /** Unpublish back to draft — only when nobody has started (keeps history consistent). */
